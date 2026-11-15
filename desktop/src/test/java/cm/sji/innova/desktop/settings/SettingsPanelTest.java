@@ -5,12 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import cm.sji.innova.core.persistence.SqliteDatabase;
+import cm.sji.innova.core.persistence.SqliteProductImportRepository;
 import cm.sji.innova.core.product.Product;
 import cm.sji.innova.core.sale.SaleItemRequest;
 import cm.sji.innova.desktop.backup.BackupException;
+import cm.sji.innova.desktop.backup.BackupRetention;
+import cm.sji.innova.desktop.backup.BackupSettings;
 import cm.sji.innova.desktop.backup.BackupService;
 import cm.sji.innova.desktop.backup.RestoreException;
 import cm.sji.innova.desktop.backup.RestorePreparation;
+import cm.sji.innova.desktop.evidence.EvidenceService;
 import cm.sji.innova.desktop.shell.AppContext;
 import cm.sji.innova.desktop.shell.AppContextLoader;
 import cm.sji.innova.desktop.shell.DataFolderCoordinator;
@@ -30,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
@@ -38,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
@@ -76,7 +83,8 @@ class SettingsPanelTest {
             assertFalse(button(panel, "settingsCancelScheduled").isVisible());
             return null;
         });
-        assertEquals(List.of("lastBackup", "rememberedFolder", "folderIsThere " + Path.of("E:", "Cella backups"), "scheduledRestore"), actions.calls);
+        assertEquals(List.of("lastBackup", "rememberedFolder", "keepLast", "folderIsThere " + Path.of("E:", "Cella backups"), "scheduledRestore"),
+                actions.calls);
     }
 
     @Test
@@ -121,6 +129,7 @@ class SettingsPanelTest {
             assertFalse(button(panel, "settingsCreateBackup").isEnabled());
             assertFalse(button(panel, "settingsChooseFolder").isEnabled());
             assertFalse(button(panel, "settingsChooseBackup").isEnabled());
+            assertFalse(keepList(panel).isEnabled());
             return null;
         });
         CompletionStage<Void> reloadMeanwhile = edt(panel::reload);   // reads nothing while the backup runs
@@ -276,6 +285,146 @@ class SettingsPanelTest {
         });
         await(edt(panel::lastWork));
         assertEquals(1, told.size(), "A refused backup tells nothing");
+    }
+
+    // ----- Keeping only the last backups (OFF-03c4c) -----
+
+    @Test
+    void theNumberOfBackupsToKeepIsShownThenSavedOffTheSwingThreadAndTheOldChoiceComesBackIfItCannotBeSaved() throws Exception {
+        FakeActions actions = new FakeActions();
+        actions.keep = OptionalInt.of(10);
+        SettingsPanel panel = panel(actions, new FakeChooser(), Locale.ENGLISH);
+        edt(() -> {
+            assertEquals("Keep every backup", keepList(panel).getSelectedItem().toString(), "Before reading: every backup is kept");
+            return null;
+        });
+        await(edt(panel::reload));
+        edt(() -> {
+            assertEquals("Keep only the last 10", keepList(panel).getSelectedItem().toString());
+            assertEquals("Old backups in this folder", keepList(panel).getAccessibleContext().getAccessibleName());
+            assertTrue(words(panel, "settingsKeepHint").startsWith("After each new backup, Cella deletes the older ones"), words(panel, "settingsKeepHint"));
+            List<String> offered = new ArrayList<>();
+            for (int i = 0; i < keepList(panel).getItemCount(); i++) offered.add(keepList(panel).getItemAt(i).toString());
+            assertEquals(List.of("Keep every backup", "Keep only the last 5", "Keep only the last 10", "Keep only the last 20",
+                    "Keep only the last 30"), offered);
+            keepList(panel).setSelectedIndex(3);
+            return null;
+        });
+        await(edt(panel::lastWork));
+        assertEquals(OptionalInt.of(20), actions.keep);
+        assertEquals("keepLast OptionalInt[20]", actions.calls.getLast());
+        edt(() -> {
+            assertEquals("Saved. From the next backup, Cella keeps the last 20 backups in this folder.", words(panel, "settingsBackupFeedback"));
+            keepList(panel).setSelectedIndex(0);
+            return null;
+        });
+        await(edt(panel::lastWork));
+        assertEquals(OptionalInt.empty(), actions.keep);
+        edt(() -> { assertEquals("Saved. Cella keeps every backup.", words(panel, "settingsBackupFeedback")); return null; });
+
+        actions.keepFailure = new java.io.IOException("The disk is full");
+        int calls = actions.calls.size();
+        edt(() -> { keepList(panel).setSelectedIndex(1); return null; });
+        await(edt(panel::lastWork));
+        await(edt(panel::lastWork));   // any work started while the old choice was shown again
+        edt(() -> {
+            assertEquals("This choice could not be saved: The disk is full", words(panel, "settingsBackupFeedback"));
+            assertEquals("Keep every backup", keepList(panel).getSelectedItem().toString(), "The saved choice is shown again");
+            return null;
+        });
+        assertEquals(List.of("keepLast OptionalInt[5]"), actions.calls.subList(calls, actions.calls.size()), "Showing it again saves nothing");
+        assertEquals(OptionalInt.empty(), actions.keep);
+    }
+
+    @Test
+    void afterEachBackupTheOlderOnesAreDeletedOnlyWhenTheShopChoseANumberAndTheScreenSaysWhatHappened() throws Exception {
+        FakeActions actions = new FakeActions();
+        Path usb = directory.resolve("usb");
+        actions.remembered = Optional.of(usb);
+        actions.keep = OptionalInt.of(5);
+        SettingsPanel panel = panel(actions, new FakeChooser(), Locale.ENGLISH);
+        List<String> told = new ArrayList<>();
+        edt(() -> { panel.whenBackupSaved(() -> told.add("saved")); return null; });
+        await(edt(panel::reload));
+        String saved = "Backup saved: cella-backup-2026-11-12-090000-1a2b3c4d.zip";
+
+        Map<BackupRetention.Outcome, String> outcomes = new java.util.LinkedHashMap<>();
+        outcomes.put(new BackupRetention.Outcome(List.of(usb.resolve("a.zip"), usb.resolve("b.zip")), List.of(), false),
+                saved + "\nOlder backups deleted from this folder: 2.");
+        outcomes.put(new BackupRetention.Outcome(List.of(usb.resolve("a.zip")), List.of(usb.resolve("b.zip"), usb.resolve("c.zip")), false),
+                saved + "\nOlder backups deleted from this folder: 1.\nThese old backups could not be deleted, so they are kept: b.zip, c.zip");
+        outcomes.put(new BackupRetention.Outcome(List.of(), List.of(), true), saved + "\nOld backups are kept while a restore is scheduled.");
+        outcomes.put(new BackupRetention.Outcome(List.of(), List.of(), false), saved);
+        for (var outcome : outcomes.entrySet()) {
+            actions.outcome = outcome.getKey();
+            edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+            await(edt(panel::lastWork));
+            edt(() -> { assertEquals(outcome.getValue(), words(panel, "settingsBackupFeedback")); return null; });
+            assertEquals(List.of("backUp " + usb, "removeOld " + usb + " 5"), actions.calls.subList(actions.calls.size() - 2, actions.calls.size()));
+        }
+
+        actions.removeFailure = new java.io.IOException("The USB key was removed");
+        edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+        await(edt(panel::lastWork));
+        edt(() -> {
+            assertEquals(saved + "\nOld backups were not deleted: The USB key was removed", words(panel, "settingsBackupFeedback"));
+            assertTrue(words(panel, "settingsLastBackup").endsWith("(today)"), "The backup itself is saved");
+            return null;
+        });
+        assertEquals(5, told.size(), "The window is told after every saved backup, even when old ones were not deleted");
+
+        actions.keep = OptionalInt.empty();
+        await(edt(panel::reload));
+        edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+        await(edt(panel::lastWork));
+        assertEquals("backUp " + usb, actions.calls.getLast(), "Keeping every backup deletes nothing");
+        edt(() -> { assertEquals(saved, words(panel, "settingsBackupFeedback")); return null; });
+    }
+
+    @Test
+    void onTheShopsOwnServicesTheChoiceIsRememberedAndTheNextBackupDeletesTheOldestOne() throws Exception {
+        LocalAppData location = new LocalAppData(directory.resolve("data"));
+        DataFolderCoordinator coordinator = DataFolderCoordinator.forFolder(location);
+        try (DataFolderCoordinator.Membership membership = coordinator.join()) {
+            AppContext shop = AppContextLoader.load(location);
+            shop.products().create(shop.shopId(), "Rice", 1_000);
+            Path usb = directory.resolve("usb");
+            List<Path> earlier = new ArrayList<>();
+            for (int daysAgo = 5; daysAgo >= 1; daysAgo--) {
+                Clock then = Clock.fixed(CLOCK.instant().minus(Duration.ofDays(daysAgo)), CLOCK.getZone());
+                EvidenceService evidence = new EvidenceService(location, shop.shopId(), shop.stock(), shop.sales(),
+                        new SqliteProductImportRepository(new SqliteDatabase(location.databaseFile())), then);
+                earlier.add(new BackupService(location, shop.shopId(), shop.deviceId(), coordinator, evidence, then).create(usb).file());
+            }
+            FakeChooser chooser = new FakeChooser();
+            chooser.folder = Optional.of(usb);
+            SettingsPanel panel = panel(new SettingsPanel.ServiceActions(location, shop, CLOCK), chooser, Locale.ENGLISH);
+            await(edt(panel::reload));
+            edt(() -> { button(panel, "settingsChooseFolder").doClick(); return null; });
+            await(edt(panel::lastWork));
+            edt(() -> { keepList(panel).setSelectedIndex(1); return null; });
+            await(edt(panel::lastWork));
+            assertEquals(OptionalInt.of(5), new BackupSettings(location).keepLast(), "Saved in this computer's settings");
+
+            edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+            await(edt(panel::lastWork));
+
+            List<String> left;
+            try (var files = Files.list(usb)) { left = files.map(file -> file.getFileName().toString()).sorted().toList(); }
+            assertEquals(5, left.size(), left.toString());
+            assertFalse(left.contains(earlier.getFirst().getFileName().toString()), "The oldest is deleted");
+            for (Path kept : earlier.subList(1, 5)) assertTrue(left.contains(kept.getFileName().toString()), kept.toString());
+            Path made = BackupService.lastSuccess(location).orElseThrow().file();
+            assertTrue(left.contains(made.getFileName().toString()), "The new one is kept");
+            edt(() -> {
+                assertEquals("Backup saved: " + made.getFileName() + "\nOlder backups deleted from this folder: 1.", words(panel, "settingsBackupFeedback"));
+                return null;
+            });
+
+            SettingsPanel afterRestart = panel(new SettingsPanel.ServiceActions(location, shop, CLOCK), new FakeChooser(), Locale.ENGLISH);
+            await(edt(afterRestart::reload));
+            edt(() -> { assertEquals("Keep only the last 5", keepList(afterRestart).getSelectedItem().toString()); return null; });
+        }
     }
 
     // ----- Restoring -----
@@ -452,6 +601,8 @@ class SettingsPanelTest {
         edt(() -> {
             assertEquals("Aucune sauvegarde pour l’instant.", words(panel, "settingsLastBackup"));
             assertEquals("Créer une sauvegarde", button(panel, "settingsCreateBackup").getText());
+            assertEquals("Garder toutes les sauvegardes", keepList(panel).getSelectedItem().toString());
+            assertEquals("Garder seulement les 10 dernières", keepList(panel).getItemAt(2).toString());
             return null;
         });
     }
@@ -523,6 +674,10 @@ class SettingsPanelTest {
         Optional<Path> remembered = Optional.empty();
         final List<Path> missing = new ArrayList<>();
         Exception rememberFailure;
+        OptionalInt keep = OptionalInt.empty();
+        Exception keepFailure;
+        BackupRetention.Outcome outcome = new BackupRetention.Outcome(List.of(), List.of(), false);
+        Exception removeFailure;
         Exception failure;
         Exception scheduledFailure;
         RestorePreparation.Summary summary;
@@ -559,6 +714,23 @@ class SettingsPanelTest {
         @Override public boolean folderIsThere(Path folder) {
             read("folderIsThere " + folder);
             return !missing.contains(folder);
+        }
+
+        @Override public OptionalInt keepLast() {
+            read("keepLast");
+            return keep;
+        }
+
+        @Override public void keepLast(OptionalInt chosen) throws Exception {
+            read("keepLast " + chosen);
+            if (keepFailure != null) throw keepFailure;
+            keep = chosen;
+        }
+
+        @Override public BackupRetention.Outcome removeOld(Path folder, int number) throws Exception {
+            read("removeOld " + folder + " " + number);
+            if (removeFailure != null) throw removeFailure;
+            return outcome;
         }
 
         @Override public Optional<RestorePreparation.Summary> scheduledRestore() throws Exception {
@@ -636,6 +808,11 @@ class SettingsPanelTest {
         if (!(found instanceof JLabel label)) return fail("No label " + name);
         String words = label.getAccessibleContext().getAccessibleName();
         return words == null ? "" : words;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static JComboBox<Object> keepList(Component root) {
+        return find(root, "settingsKeepLast") instanceof JComboBox<?> list ? (JComboBox<Object>) list : fail("No list settingsKeepLast");
     }
 
     private static AbstractButton button(Component root, String name) {

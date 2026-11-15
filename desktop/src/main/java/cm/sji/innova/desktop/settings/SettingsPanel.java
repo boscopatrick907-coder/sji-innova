@@ -3,6 +3,7 @@ package cm.sji.innova.desktop.settings;
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.core.persistence.SqliteProductImportRepository;
 import cm.sji.innova.desktop.backup.BackupException;
+import cm.sji.innova.desktop.backup.BackupRetention;
 import cm.sji.innova.desktop.backup.BackupService;
 import cm.sji.innova.desktop.backup.BackupSettings;
 import cm.sji.innova.desktop.backup.RestoreException;
@@ -18,6 +19,7 @@ import cm.sji.innova.desktop.shell.Messages;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -38,6 +41,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -47,11 +51,11 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * OFF-03c: the Settings screen's backup and restore cards. Every piece of file and database work runs in a
- * background worker through {@link Actions}; this class only builds and updates components, with the shared
- * {@link CatalogStyle} and {@link FeedbackStrip}, so the approved style can change without touching the
- * backup and restore logic. Its words come from its own French and English bundle. Building the screen reads
- * nothing: {@link #reload()} does, when the screen is shown.
+ * OFF-03c: the Settings screen's backup and restore cards, and how many backups to keep (OFF-03c4c). Every
+ * piece of file and database work runs in a background worker through {@link Actions}; this class only builds
+ * and updates components, with the shared {@link CatalogStyle} and {@link FeedbackStrip}, so the approved
+ * style can change without touching the backup and restore logic. Its words come from its own French and
+ * English bundle. Building the screen reads nothing: {@link #reload()} does, when the screen is shown.
  */
 public final class SettingsPanel extends JPanel {
     static final String BUNDLE = "cm.sji.innova.desktop.settings.settings";
@@ -67,6 +71,9 @@ public final class SettingsPanel extends JPanel {
         Optional<Path> rememberedFolder() throws Exception;
         void rememberFolder(Path folder) throws Exception;
         boolean folderIsThere(Path folder);
+        OptionalInt keepLast() throws Exception;
+        void keepLast(OptionalInt keep) throws Exception;
+        BackupRetention.Outcome removeOld(Path folder, int keep) throws Exception;
         Optional<RestorePreparation.Summary> scheduledRestore() throws Exception;
         BackupService.Backup backUp(Path folder) throws Exception;
         RestorePreparation.Summary prepare(Path backup) throws Exception;
@@ -83,10 +90,21 @@ public final class SettingsPanel extends JPanel {
 
     /**
      * What {@link #reload()} reads: the last backup; the folder to offer (the remembered one, else the last
-     * backup's) and whether it is there; any scheduled restore, or why it could not be read.
+     * backup's) and whether it is there; how many backups to keep; any scheduled restore, or why it could not
+     * be read.
      */
     private record State(Optional<BackupService.LastBackup> last, Optional<Path> folder, boolean folderThere,
-                         Optional<RestorePreparation.Summary> scheduled, Exception unreadable) { }
+                         OptionalInt keep, Optional<RestorePreparation.Summary> scheduled, Exception unreadable) { }
+
+    /** A saved backup, then what keeping only the last backups did: its outcome, or why it failed. */
+    private record Saved(BackupService.Backup backup, BackupRetention.Outcome tidied, Exception tidyFailure) { }
+
+    /** One choice in the list: how many backups to keep (none: every one), with its words. */
+    private record Choice(OptionalInt keep, String words) {
+        @Override public String toString() {
+            return words;
+        }
+    }
 
     private final Actions actions;
     private final Chooser chooser;
@@ -109,8 +127,10 @@ public final class SettingsPanel extends JPanel {
     private final JButton confirmRestore;
     private final JButton cancelPrepared;
     private final JButton cancelScheduled;
+    private final JComboBox<Choice> keepChoice = new JComboBox<>();
 
     private Path folder;
+    private OptionalInt keep = OptionalInt.empty();
     private boolean folderMissing;
     private RestorePreparation.Summary prepared;
     private RestorePreparation.Summary scheduled;
@@ -148,6 +168,12 @@ public final class SettingsPanel extends JPanel {
         confirmRestore = button("settingsConfirmRestore", t("settings.restore.confirm"), true, this::confirmRestore);
         cancelPrepared = button("settingsCancelPrepared", t("settings.restore.cancel"), false, this::cancelPrepared);
         cancelScheduled = button("settingsCancelScheduled", t("settings.restore.cancelScheduled"), false, this::cancelScheduled);
+        keepChoice.addItem(new Choice(OptionalInt.empty(), t("settings.keep.all")));
+        for (int choice : BackupSettings.KEEP_CHOICES) keepChoice.addItem(new Choice(OptionalInt.of(choice), f("settings.keep.last", choice)));
+        keepChoice.setName("settingsKeepLast");
+        keepChoice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        keepChoice.getAccessibleContext().setAccessibleName(t("settings.keep.title"));
+        keepChoice.addActionListener(e -> chooseKeep());
 
         JPanel column = CatalogStyle.panel(null);
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
@@ -181,17 +207,25 @@ public final class SettingsPanel extends JPanel {
                 remembered = Optional.empty();   // then the last backup's folder, or the person chooses one
             }
             Optional<Path> offered = remembered.or(() -> last.map(b -> b.file().getParent()));
+            OptionalInt keep;
+            try {
+                keep = actions.keepLast();
+            } catch (Exception unreadable) {
+                keep = OptionalInt.empty();   // every backup is kept: nothing is deleted by mistake
+            }
             boolean there = offered.map(actions::folderIsThere).orElse(true);
             try {
-                return new State(last, offered, there, actions.scheduledRestore(), null);
+                return new State(last, offered, there, keep, actions.scheduledRestore(), null);
             } catch (Exception unreadable) {
-                return new State(last, offered, there, Optional.empty(), unreadable);
+                return new State(last, offered, there, keep, Optional.empty(), unreadable);
             }
         }, state -> {
             showLast(state.last());
             state.folder().ifPresent(offered -> folder = offered);
             folderMissing = !state.folderThere();
             showFolder();
+            keep = state.keep();
+            showKeep();
             if (folderMissing) tell(backupMessage, backupStrip, FeedbackStrip.Tone.WARNING, f("settings.backup.folder.missing", folder));
             else BackupReminder.cardText(state.last(), clock, texts, locale).ifPresentOrElse(
                     reminder -> tell(backupMessage, backupStrip, FeedbackStrip.Tone.WARNING, reminder), () -> say(backupMessage, ""));
@@ -224,14 +258,41 @@ public final class SettingsPanel extends JPanel {
         });
     }
 
+    /**
+     * Makes a backup; then, if the shop chose to keep only the last backups, deletes the older ones in the same
+     * folder. A failure there does not undo the backup: it is saved, and the screen says what was not deleted.
+     */
     private void createBackup() {
         if (folder == null) return;
         Path destination = folder;
-        work(backupMessage, backupStrip, t("settings.backup.running"), () -> actions.backUp(destination), backup -> {
-            tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS, f("settings.backup.done", backup.file().getFileName()));
+        OptionalInt keepNow = keep;
+        work(backupMessage, backupStrip, t("settings.backup.running"), () -> {
+            BackupService.Backup backup = actions.backUp(destination);
+            if (keepNow.isEmpty()) return new Saved(backup, null, null);
+            try {
+                return new Saved(backup, actions.removeOld(destination, keepNow.getAsInt()), null);
+            } catch (Exception notTidied) {
+                return new Saved(backup, null, notTidied);
+            }
+        }, saved -> {
+            showSaved(saved);
+            BackupService.Backup backup = saved.backup();
             showLast(Optional.of(new BackupService.LastBackup(backup.backupId(), backup.file(), backup.sha256(), backup.createdAt())));
             onBackupSaved.run();
         }, false);
+    }
+
+    /** The person chose how many backups to keep: saved in the background, and the old choice shown again if it fails. */
+    private void chooseKeep() {
+        if (!(keepChoice.getSelectedItem() instanceof Choice chosen) || chosen.keep().equals(keep)) return;   // shown, not chosen
+        work(backupMessage, backupStrip, "", () -> { actions.keepLast(chosen.keep()); return chosen.keep(); }, saved -> {
+            keep = saved;
+            tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS,
+                    saved.isPresent() ? f("settings.keep.saved", saved.getAsInt()) : t("settings.keep.savedAll"));
+        }, failure -> {
+            showKeep();
+            return f("settings.keep.saveFailed", reason(failure));
+        });
     }
 
     private void chooseBackup() {
@@ -322,14 +383,20 @@ public final class SettingsPanel extends JPanel {
         JLabel hint = text("settingsBackupHint");
         hint.setForeground(CatalogStyle.MUTED);
         say(hint, t("settings.backup.hint"));
-        card.add(stack(lastBackup, folderTitle, folderLabel, hint, buttons(chooseFolder, createBackup), backupStrip), BorderLayout.CENTER);
+        JLabel keepTitle = CatalogStyle.label(t("settings.keep.title"), 14, true);
+        keepTitle.setLabelFor(keepChoice);
+        JLabel keepHint = text("settingsKeepHint");
+        keepHint.setForeground(CatalogStyle.MUTED);
+        say(keepHint, t("settings.keep.hint"));
+        card.add(stack(lastBackup, folderTitle, folderLabel, hint, row(chooseFolder, createBackup), backupStrip,
+                keepTitle, row(keepChoice), keepHint), BorderLayout.CENTER);
         return card;
     }
 
     private JPanel restoreCard() {
         JPanel card = CatalogStyle.surface(new BorderLayout(0, 12));
         card.add(CatalogStyle.label(t("settings.restore.title"), 20, true), BorderLayout.NORTH);
-        card.add(stack(summary, warningStrip, buttons(chooseBackup, confirmRestore, cancelPrepared, cancelScheduled), restoreStrip),
+        card.add(stack(summary, warningStrip, row(chooseBackup, confirmRestore, cancelPrepared, cancelScheduled), restoreStrip),
                 BorderLayout.CENTER);
         return card;
     }
@@ -342,6 +409,34 @@ public final class SettingsPanel extends JPanel {
     private String age(Duration age) {
         long days = Math.max(0, age.toDays());
         return days == 0 ? t("settings.age.today") : days == 1 ? t("settings.age.yesterday") : f("settings.age.days", days);
+    }
+
+    /** The saved backup and, after it, which old backups were deleted, or why none were. */
+    private void showSaved(Saved saved) {
+        String done = f("settings.backup.done", saved.backup().file().getFileName());
+        BackupRetention.Outcome tidied = saved.tidied();
+        if (saved.tidyFailure() != null) {
+            tell(backupMessage, backupStrip, FeedbackStrip.Tone.WARNING, done + "\n" + f("settings.keep.failed", reason(saved.tidyFailure())));
+        } else if (tidied == null) {
+            tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS, done);
+        } else if (tidied.restorePending()) {
+            tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS, done + "\n" + t("settings.keep.restorePending"));
+        } else {
+            List<String> lines = new java.util.ArrayList<>(List.of(done));
+            if (!tidied.deleted().isEmpty()) lines.add(f("settings.keep.deleted", tidied.deleted().size()));
+            if (!tidied.notDeleted().isEmpty()) {
+                lines.add(f("settings.keep.notDeleted", String.join(", ", tidied.notDeleted().stream().map(p -> p.getFileName().toString()).toList())));
+            }
+            tell(backupMessage, backupStrip, tidied.notDeleted().isEmpty() ? FeedbackStrip.Tone.SUCCESS : FeedbackStrip.Tone.WARNING,
+                    String.join("\n", lines));
+        }
+    }
+
+    /** Selects the saved choice. It equals {@code keep}, so {@link #chooseKeep()} does not save it again. */
+    private void showKeep() {
+        for (int i = 0; i < keepChoice.getItemCount(); i++) {
+            if (keepChoice.getItemAt(i).keep().equals(keep)) keepChoice.setSelectedIndex(i);
+        }
     }
 
     private void showFolder() {
@@ -378,6 +473,7 @@ public final class SettingsPanel extends JPanel {
     private void refresh() {
         chooseFolder.setEnabled(!busy);
         createBackup.setEnabled(!busy && folder != null && !folderMissing);
+        keepChoice.setEnabled(!busy);
         boolean idle = prepared == null && scheduled == null && !noteDamaged;
         chooseBackup.setVisible(idle);
         chooseBackup.setEnabled(!busy && idle);
@@ -457,13 +553,13 @@ public final class SettingsPanel extends JPanel {
     }
 
     /**
-     * Buttons side by side, 10px apart. A hidden button leaves no gap. FlowLayout also puts its gap before the
-     * first button; the border takes it back, so the row lines up with the text above it.
+     * Buttons or a list side by side, 10px apart. A hidden button leaves no gap. FlowLayout also puts its gap
+     * before the first one; the border takes it back, so the row lines up with the text above it.
      */
-    private static JPanel buttons(JButton... buttons) {
+    private static JPanel row(JComponent... items) {
         JPanel row = CatalogStyle.panel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         row.setBorder(new EmptyBorder(0, -10, 0, 0));
-        for (JButton button : buttons) row.add(button);
+        for (JComponent item : items) row.add(item);
         return row;
     }
 
@@ -529,6 +625,18 @@ public final class SettingsPanel extends JPanel {
 
         @Override public boolean folderIsThere(Path folder) {
             return Files.isDirectory(folder);
+        }
+
+        @Override public OptionalInt keepLast() throws IOException {
+            return new BackupSettings(location).keepLast();
+        }
+
+        @Override public void keepLast(OptionalInt keep) throws IOException {
+            new BackupSettings(location).keepLast(keep);
+        }
+
+        @Override public BackupRetention.Outcome removeOld(Path folder, int keep) throws IOException {
+            return new BackupRetention(location, context.shopId(), context.deviceId()).keepLast(folder, keep);
         }
 
         @Override public Optional<RestorePreparation.Summary> scheduledRestore() throws IOException {
