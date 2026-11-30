@@ -389,13 +389,7 @@ class SettingsPanelTest {
             AppContext shop = AppContextLoader.load(location);
             shop.products().create(shop.shopId(), "Rice", 1_000);
             Path usb = directory.resolve("usb");
-            List<Path> earlier = new ArrayList<>();
-            for (int daysAgo = 5; daysAgo >= 1; daysAgo--) {
-                Clock then = Clock.fixed(CLOCK.instant().minus(Duration.ofDays(daysAgo)), CLOCK.getZone());
-                EvidenceService evidence = new EvidenceService(location, shop.shopId(), shop.stock(), shop.sales(),
-                        new SqliteProductImportRepository(new SqliteDatabase(location.databaseFile())), then);
-                earlier.add(new BackupService(location, shop.shopId(), shop.deviceId(), coordinator, evidence, then).create(usb).file());
-            }
+            List<Path> earlier = earlierBackups(location, coordinator, shop, usb);
             FakeChooser chooser = new FakeChooser();
             chooser.folder = Optional.of(usb);
             SettingsPanel panel = panel(new SettingsPanel.ServiceActions(location, shop, CLOCK), chooser, Locale.ENGLISH);
@@ -425,6 +419,72 @@ class SettingsPanelTest {
             await(edt(afterRestart::reload));
             edt(() -> { assertEquals("Keep only the last 5", keepList(afterRestart).getSelectedItem().toString()); return null; });
         }
+    }
+
+    @Test
+    void aKeyPulledOutRightAfterTheBackupKeepsTheBackupDeletesNothingAndSaysTheFolderCannotBeFound() throws Exception {
+        LocalAppData location = new LocalAppData(directory.resolve("data"));
+        DataFolderCoordinator coordinator = DataFolderCoordinator.forFolder(location);
+        try (DataFolderCoordinator.Membership membership = coordinator.join()) {
+            AppContext shop = AppContextLoader.load(location);
+            shop.products().create(shop.shopId(), "Rice", 1_000);
+            Path usb = directory.resolve("usb");
+            earlierBackups(location, coordinator, shop, usb);
+            new BackupSettings(location).rememberFolder(usb);
+            new BackupSettings(location).keepLast(OptionalInt.of(5));
+            Path unplugged = directory.resolve("usb-unplugged");
+            SettingsPanel.Actions real = new SettingsPanel.ServiceActions(location, shop, CLOCK);
+            java.util.concurrent.atomic.AtomicBoolean pulledOut = new java.util.concurrent.atomic.AtomicBoolean();
+            SettingsPanel.Actions pulledOutAfterTheBackup = (SettingsPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
+                    SettingsPanel.Actions.class.getClassLoader(), new Class<?>[] {SettingsPanel.Actions.class}, (proxy, method, arguments) -> {
+                        try {
+                            Object result = method.invoke(real, arguments);
+                            if (method.getName().equals("backUp") && pulledOut.compareAndSet(false, true)) {
+                                Files.move(usb, unplugged);   // once, between the first backup and its clean-up
+                            }
+                            return result;
+                        } catch (java.lang.reflect.InvocationTargetException failed) {
+                            throw failed.getCause();
+                        }
+                    });
+            SettingsPanel panel = panel(pulledOutAfterTheBackup, new FakeChooser(), Locale.ENGLISH);
+            List<String> told = new ArrayList<>();
+            edt(() -> { panel.whenBackupSaved(() -> told.add("saved")); return null; });
+            await(edt(panel::reload));
+            edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+            await(edt(panel::lastWork));
+
+            Path made = BackupService.lastSuccess(location).orElseThrow().file();
+            edt(() -> {
+                assertEquals("Backup saved: " + made.getFileName() + "\nThe folder " + usb.toAbsolutePath().normalize()
+                        + " can no longer be found, so no old backup was deleted. Plug in the USB key, or choose another folder.",
+                        words(panel, "settingsBackupFeedback"));
+                assertFalse(button(panel, "settingsCreateBackup").isEnabled(), "No backup into a folder that is not there");
+                return null;
+            });
+            assertEquals(List.of("saved"), told, "The backup itself was saved");
+            try (var files = Files.list(unplugged)) { assertEquals(6, files.count(), "Nothing deleted from the key"); }
+            assertFalse(Files.exists(usb), "The folder is not created again");
+
+            Files.move(unplugged, usb);   // plugged in again, and Settings opened again
+            await(edt(panel::reload));
+            edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+            await(edt(panel::lastWork));
+            try (var files = Files.list(usb)) { assertEquals(5, files.count(), "Now the two oldest go"); }
+        }
+    }
+
+    /** Five real backups of {@code shop} in {@code usb}, made 5 to 1 days before {@link #CLOCK}, oldest first. */
+    private static List<Path> earlierBackups(LocalAppData location, DataFolderCoordinator coordinator, AppContext shop, Path usb)
+            throws Exception {
+        List<Path> earlier = new ArrayList<>();
+        for (int daysAgo = 5; daysAgo >= 1; daysAgo--) {
+            Clock then = Clock.fixed(CLOCK.instant().minus(Duration.ofDays(daysAgo)), CLOCK.getZone());
+            EvidenceService evidence = new EvidenceService(location, shop.shopId(), shop.stock(), shop.sales(),
+                    new SqliteProductImportRepository(new SqliteDatabase(location.databaseFile())), then);
+            earlier.add(new BackupService(location, shop.shopId(), shop.deviceId(), coordinator, evidence, then).create(usb).file());
+        }
+        return earlier;
     }
 
     // ----- Restoring -----

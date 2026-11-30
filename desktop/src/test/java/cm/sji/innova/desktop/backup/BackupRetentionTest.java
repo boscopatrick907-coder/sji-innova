@@ -23,7 +23,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -164,6 +166,48 @@ class BackupRetentionTest {
     }
 
     @Test
+    void aFolderThatIsNoLongerThereIsRefusedAndNothingIsDeleted() throws Exception {
+        List<Path> made = List.of(backup(1), backup(2));
+        Path unplugged = directory.resolve("usb-unplugged");
+        Files.move(usb, unplugged);   // the USB key was pulled out after the backup
+
+        assertThrows(java.io.IOException.class, () -> retention().keepLast(usb, 1));
+        assertFalse(Files.exists(usb), "The folder is not created again");
+        assertEquals(names(made), namesIn(unplugged), "Nothing deleted");
+    }
+
+    @Test
+    void afterARealRestoreThePreRestoreBackupAndTheOldGenerationInTheDataFolderAreNeverTouched() throws Exception {
+        Path first = backup(1);
+        backup(2);
+        Clock restoreDay = Clock.fixed(FIRST.plus(Duration.ofDays(3)), DOUALA);
+        RestorePreparation restores = new RestorePreparation(location, shop.shopId(), restoreDay);
+        restores.schedule(restores.prepare(first));
+        assertEquals(RestoreInstaller.Outcome.RESTORED, new RestoreInstaller(location, coordinator, restoreDay).atStart().outcome());
+        Path restoreFolder = location.directory().resolve(RestorePreparation.RESTORE_FOLDER);
+        List<Path> preRestore;
+        try (var files = Files.walk(restoreFolder)) {
+            preRestore = files.filter(file -> file.getParent().getFileName().toString().equals(RestoreInstaller.PRE_RESTORE)).toList();
+        }
+        assertEquals(1, preRestore.size(), "The restore kept a pre-restore backup: " + preRestore);
+        assertTrue(BackupRetention.NAME.matcher(preRestore.getFirst().getFileName().toString()).matches(),
+                "It has a backup's name, and is of this shop from this computer: only its place protects it");
+        backup(4);
+        Path newest = backup(5);
+        Map<String, String> before = everyFileIn(location.directory());
+        assertTrue(before.keySet().stream().anyMatch(name -> name.contains("/" + RestoreInstaller.OLD + "/")), "The old generation is kept: " + before.keySet());
+
+        BackupRetention.Outcome outcome = retention().keepLast(usb, 1);
+
+        assertEquals(3, outcome.deleted().size(), "The older backups on the key go");
+        assertEquals(Set.of(newest.getFileName().toString()), namesIn(usb));
+        assertEquals(before, everyFileIn(location.directory()), "Nothing in the data folder changed, byte for byte");
+        assertThrows(BackupException.class, () -> retention().keepLast(preRestore.getFirst().getParent(), 1),
+                "Its folder cannot be chosen for the clean-up");
+        assertTrue(Files.exists(preRestore.getFirst()));
+    }
+
+    @Test
     void neverOnTheSwingThreadNeverInsideTheDataFolderAndAlwaysAtLeastOneKept() throws Exception {
         List<Path> made = List.of(backup(1), backup(2));
         Path inside = Files.createDirectories(location.directory().resolve("old-backups"));
@@ -229,6 +273,17 @@ class BackupRetentionTest {
         try (var files = Files.list(folder)) {
             return new TreeSet<>(files.map(file -> file.getFileName().toString()).toList());
         }
+    }
+
+    /** Every file under {@code root}, by its path with forward slashes, with its SHA-256. */
+    private static Map<String, String> everyFileIn(Path root) throws Exception {
+        Map<String, String> files = new TreeMap<>();
+        try (var walk = Files.walk(root)) {
+            for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                files.put(root.relativize(file).toString().replace('\\', '/'), BackupService.sha256(file));
+            }
+        }
+        return files;
     }
 
     /** The checked copies left in the system's temporary folder. */

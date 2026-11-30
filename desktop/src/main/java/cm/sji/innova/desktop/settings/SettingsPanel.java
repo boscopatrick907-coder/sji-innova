@@ -426,7 +426,11 @@ public final class SettingsPanel extends JPanel {
     private void showSaved(Saved saved) {
         String done = f("settings.backup.done", saved.backup().file().getFileName());
         BackupRetention.Outcome tidied = saved.tidied();
-        if (saved.tidyFailure() != null) {
+        if (saved.tidyFailure() instanceof BackupFolderUnavailable) {
+            folderMissing = true;   // the key was pulled out after the backup: nothing was deleted
+            showFolder();
+            tell(backupMessage, backupStrip, FeedbackStrip.Tone.WARNING, done + "\n" + f("settings.keep.unavailable", folder));
+        } else if (saved.tidyFailure() != null) {
             tell(backupMessage, backupStrip, FeedbackStrip.Tone.WARNING, done + "\n" + f("settings.keep.failed", reason(saved.tidyFailure())));
         } else if (tidied == null) {
             tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS, done);
@@ -600,7 +604,7 @@ public final class SettingsPanel extends JPanel {
 
     // ----- The real services and dialogs -----
 
-    /** Distinguishes a lost destination from a missing source asset while making a backup. */
+    /** Distinguishes a lost destination from a missing source asset while making a backup, or after it (OFF-03c4c). */
     private static final class BackupFolderUnavailable extends IOException {
         BackupFolderUnavailable() { super("The chosen backup folder is unavailable"); }
     }
@@ -652,7 +656,13 @@ public final class SettingsPanel extends JPanel {
         }
 
         @Override public BackupRetention.Outcome removeOld(Path folder, int keep) throws IOException {
-            return new BackupRetention(location, context.shopId(), context.deviceId()).keepLast(folder, keep);
+            if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
+            try {
+                return new BackupRetention(location, context.shopId(), context.deviceId()).keepLast(folder, keep);
+            } catch (IOException failure) {
+                if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
+                throw failure;
+            }
         }
 
         @Override public Optional<RestorePreparation.Summary> scheduledRestore() throws IOException {
