@@ -43,6 +43,8 @@ in this package, so the shared style file does not change). Products is still th
 - **Create a backup** is disabled until a folder is chosen. While it runs, the screen says "Making the
   backup… Sales and stock wait until it is done." and every button is disabled. Then it says "Backup
   saved: *file name*", and the last-backup line changes to today.
+- **Old backups in this folder:** every backup is kept unless the shop chooses a number (OFF-03c4c,
+  below).
 
 ### The remembered folder (OFF-03c4a)
 
@@ -84,6 +86,38 @@ Agreed with Patrick on 14 November: Cella reminds the shop after 7 days without 
 ![The reminder in the sidebar, 960×600](images/settings-reminder-960-fr.png)
 
 ![The reminder in the Settings card, 1100×720](images/settings-reminder-card-1100-fr.png)
+
+### Keeping only the last backups (OFF-03c4c)
+
+Agreed with Patrick on 14 November: **off unless the shop turns it on**, and the shop chooses how many.
+
+- **Under the backup buttons:** "Old backups in this folder" and a list: *Keep every backup* (the
+  default), or *Keep only the last 5*, *10*, *20* or *30*. A muted line says what it does.
+- **The choice is saved at once,** in the background, in `backup-settings.properties` (`BackupSettings`,
+  key `keepLast`). "Saved. From the next backup, Cella keeps the last 10 backups in this folder." If it
+  cannot be saved, the screen says why and shows the old choice again.
+- **Nothing is deleted when the choice is made.** Old backups are deleted only right after a new backup
+  was saved from this screen, in the same folder. So the shop always has a fresh, checked backup first.
+- **After the backup:** "Backup saved: *file*", then "Older backups deleted from this folder: 2." A file
+  that could not be deleted (open elsewhere, read-only key) is named, and kept. If the clean-up fails,
+  the backup is still saved: "Old backups were not deleted: *reason*". If the folder can no longer be
+  found after the backup (the USB key was pulled out), nothing is deleted, the screen says so with the
+  missing-folder guidance, and *Create a backup* waits until the folder is back, as in Patrick's review
+  below. That is a path check only, not proof that a USB device is mounted. While a restore is scheduled,
+  nothing is deleted: "Old backups are kept while a restore is scheduled."
+- **What may be deleted** (`BackupRetention`, see `BACKUP.md`): only files directly in that folder, with
+  exactly a backup's name, that pass the same full check a restore makes, whose name holds their own
+  backup ID, and that this computer made of this shop. **Never:** the newest ones it keeps, the last
+  backup the shop recorded (even if the computer's clock was wrong), a copy of a kept backup, another
+  shop's or another computer's backups, files it cannot check, copies under another name, unfinished
+  `.partial` files, sub-folders, or anything in the data folder (pre-restore backups, old generations,
+  a prepared restore).
+- **A settings file that cannot be read, or a number that is not offered,** counts as *Keep every backup*:
+  nothing is deleted by mistake.
+
+![Keeping only the last backups, 960×600](images/settings-keep-960-fr.png)
+
+![After a backup that deleted two old ones, 1100×720](images/settings-keep-done-1100-fr.png)
 
 ## Restore card
 
@@ -155,7 +189,7 @@ The next success removes an earlier refusal.
 
 ## Tests
 
-**`SettingsPanelTest` (15).** Most tests give the screen fake actions that fail if they are called on the
+**`SettingsPanelTest` (21).** Most tests give the screen fake actions that fail if they are called on the
 Swing event thread. The last test uses the shop's own services on a disposable shop.
 
 | Test | Checks |
@@ -175,14 +209,15 @@ Swing event thread. The last test uses the shop's own services on a disposable s
 | `aFolderThatCannotBeRememberedIsStillUsedNow` | The message, and the folder is used |
 | `onTheShopsOwnServicesABackupIsMadeThenARestoreIsScheduledAndCancelled` | A real backup on a "USB key"; after a restart, a new screen offers the remembered folder; then that backup chosen, scheduled and cancelled |
 
-**`BackupSettingsTest` (5, OFF-03c4a)** uses a disposable shop folder.
+**`BackupSettingsTest` (6, OFF-03c4a and c4c)** uses a disposable shop folder.
 
 | Test | Checks |
 | --- | --- |
 | `nothingIsRememberedUntilAFolderIsChosenThenItIsKeptWithTheOtherSettings` | Nothing, then the folder as a full path after reading again; other settings kept; no temporary file left; a new choice replaces the old |
 | `aSettingsFileThatCannotBeReadCountsAsNoFolder` | Blank, relative, bad escape, bad character, no folder line, a folder in the file's place |
 | `readingAndRememberingWaitWhileABackupOrRestoreHoldsTheFolder` | Nothing written during maintenance; done after it |
-| `neverOnTheSwingThread` | Both refuse the Swing thread |
+| `everyBackupIsKeptUntilTheShopChoosesANumberAndOnlyAnOfferedNumberCounts` | Off by default; 10 saved and read again; back to every backup; the folder kept; 1, 7, 0, -5, 100, words, blank and a bad escape count as off; spaces around an offered number are fine; a number not offered is refused and nothing is written (OFF-03c4c) |
+| `neverOnTheSwingThread` | All four refuse the Swing thread |
 | `theSettingsBelongToThisComputerABackupDoesNotHoldThemAndARestoreDoesNotMoveThem` | Not in a real backup; not in the restore's list of moved files |
 
 **`BackupReminderTest` (4, OFF-03c4b).**
@@ -194,8 +229,18 @@ Swing event thread. The last test uses the shop's own services on a disposable s
 | `theReminderReadsOffTheSwingThreadShowsWhenDueAndOpensSettings` | Building reads nothing; hidden until read; reads off the Swing thread; its words; it opens Settings; hidden after a recent backup |
 | `inFrenchAndWhenTheRecordCannotBeReadItAsksForABackup` | An unreadable record: "Aucune sauvegarde"; the French words for an old backup |
 
-`SettingsPanelTest` also has `theCardRemindsAfterSevenDaysWithoutABackupAndASavedBackupTellsTheWindow`
-(15 tests in all): the card's reminder, the window told after a saved backup, and not after a refused one.
+`SettingsPanelTest` also has `theCardRemindsAfterSevenDaysWithoutABackupAndASavedBackupTellsTheWindow`:
+the card's reminder, the window told after a saved backup, and not after a refused one.
+
+**Keeping only the last backups (OFF-03c4c):** four more `SettingsPanelTest` tests (21 in all, with the
+two review tests below), and `BackupRetentionTest` (8) in `BACKUP.md`.
+
+| Test | Checks |
+| --- | --- |
+| `theNumberOfBackupsToKeepIsShownThenSavedOffTheSwingThreadAndTheOldChoiceComesBackIfItCannotBeSaved` | *Keep every backup* before reading; the saved 10 after; the five choices, the list's name and the hint; 20 then every backup saved in the background with their messages; a failed save is explained, the old choice comes back, and showing it saves nothing |
+| `afterEachBackupTheOlderOnesAreDeletedOnlyWhenTheShopChoseANumberAndTheScreenSaysWhatHappened` | After each backup, the clean-up with the folder and the number; the messages for deleted, not deleted, a scheduled restore and nothing to delete; a failed clean-up still shows the backup saved and tells the window; with every backup kept, no clean-up |
+| `onTheShopsOwnServicesTheChoiceIsRememberedAndTheNextBackupDeletesTheOldestOne` | A disposable shop with 5 real backups: *Keep only the last 5* is saved in this computer's settings; the next backup deletes only the oldest, keeps the new one and says so; after a restart the choice is shown again |
+| `aKeyPulledOutRightAfterTheBackupKeepsTheBackupDeletesNothingAndSaysTheFolderCannotBeFound` | On the shop's own services, the "key" is moved away between the backup and the clean-up: the backup is saved and the window told; nothing deleted, the folder not created again, the missing-folder message, *Create a backup* disabled. Once it is back, the next backup deletes the two oldest |
 
 **`SettingsRouteTest` (3, OFF-03c3 and c4b)** opens the real `ShellPanel` on a disposable shop, with the
 folder membership Cella takes at start-up.
@@ -209,8 +254,8 @@ folder membership Cella takes at start-up.
 ## Not yet
 
 - **The start page's restore messages** (OFF-03b3b), on `ShellPanel`.
-- **Keeping only the last backups, off unless the shop turns it on** (OFF-03c4c), as agreed with
-  Patrick. A chosen backup that is never confirmed or cancelled keeps its copy in `restore/`.
+- A chosen backup that is never confirmed or cancelled keeps its copy in `restore/`.
+- Old backups are deleted only after a backup made from this screen; there is no timer.
 - Deciding about set-aside files from this screen.
 - The file dialogs are Swing's `JFileChooser`; the tests use a fake one.
 
