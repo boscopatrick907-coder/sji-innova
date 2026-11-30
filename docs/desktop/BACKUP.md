@@ -63,6 +63,39 @@ folder. It is this computer's setting: a backup does not contain it, and a resto
 (`RestoreJournal.FILES` moves `last-backup.properties` with the old shop, but not this file). See
 `SETTINGS.md`.
 
+## Keeping only the last backups (OFF-03c4c)
+
+`BackupRetention.keepLast(folder, keep)` runs after a backup saved from Settings, when the shop chose a
+number (`SETTINGS.md`). It is off unless the shop turns it on.
+
+- **It looks only at the files directly in that folder** whose name is exactly a backup's
+  (`cella-backup-<date>-<id>.zip`). Each one is checked completely with `BackupArchive.check`, the
+  check a restore makes, in a temporary folder that is removed afterwards. It counts only if the check
+  passes, its name holds its own backup ID, and its manifest says **this shop, made on this computer**.
+- **It keeps** the `keep` newest by the date recorded inside them, any copy of those (a copy does not
+  count as a second backup), and the last backup the shop recorded, even if its date is older because
+  the computer's clock was wrong. It deletes the others, oldest first.
+- **It leaves everything else alone:** other shops' and other computers' backups, files it cannot check,
+  copies under another name, unfinished `.partial` files, sub-folders and other files.
+- **It refuses** a folder inside the data folder, keeping fewer than one, and the Swing event thread. It
+  never looks inside the data folder, where the pre-restore backups, the old generations and a prepared
+  restore are kept. **While a restore is scheduled or under way** (`restore/scheduled.properties` or a
+  restore journal), it deletes nothing.
+- **A file that cannot be deleted** is reported and kept, and the others are still deleted.
+
+**`BackupRetentionTest` (8)** uses real backups of a disposable shop, on a "USB key" folder.
+
+| Test | Checks |
+| --- | --- |
+| `theNewestBackupsOfThisShopFromThisComputerAreKeptAndTheOlderOnesDeletedOldestFirst` | 5 backups, keep 3: the two oldest deleted, oldest first; no checked copy left in the temporary folder; a second run deletes nothing |
+| `everyFileThatIsNotSurelyAnOldBackupOfThisShopFromThisComputerIsLeftAlone` | Keep 1: only the shop's own two older backups go. Another computer's and another shop's older backups, a copy under another name, a `.partial` copy, a copy in a sub-folder, a name that does not hold the ID, a damaged backup, a text file and a folder with a backup's name all stay |
+| `theLastRecordedBackupIsKeptEvenWithAnOlderDateAndACopyOfAKeptBackupIsKeptWithItButNotCountedTwice` | A backup made with the clock set back stays; a copy of the newest is kept with it but does not count as a second backup |
+| `nothingIsDeletedWhileARestoreIsScheduledOrUnderWay` | A scheduled note, then a journal: nothing deleted; afterwards the old ones go |
+| `aBackupThatCannotBeDeletedIsReportedAndKeptAndTheOthersAreStillDeleted` | The first deletion refused: reported and kept; the next still deleted |
+| `aFolderThatIsNoLongerThereIsRefusedAndNothingIsDeleted` | The "key" moved away: refused, not created again, nothing deleted |
+| `afterARealRestoreThePreRestoreBackupAndTheOldGenerationInTheDataFolderAreNeverTouched` | A real restore at start: its pre-restore backup has a backup's name and is of this shop from this computer. After two more backups, keep 1: the three older ones on the key go, and every file in the data folder (pre-restore backup, old generation, restore copy) is unchanged, byte for byte. The pre-restore folder cannot be chosen |
+| `neverOnTheSwingThreadNeverInsideTheDataFolderAndAlwaysAtLeastOneKept` | A folder inside the data folder and the data folder itself refused; keeping none refused; the Swing thread refused; nothing deleted anywhere |
+
 ## `BackupArchive`: the shared checker
 
 `BackupArchive.check(archive, scratch)` trusts nothing in the archive:
@@ -118,9 +151,9 @@ In every refusal, nothing is in the destination, no success is recorded, and the
 
 ## Not yet
 
-- The Settings screen makes backups (`SETTINGS.md`). Removing old temporary files, reminders and
-  retention come next (OFF-03c4);
-  `lastSuccess()` gives the reminder what it needs.
+- The Settings screen makes backups, reminds after 7 days and can keep only the last backups
+  (`SETTINGS.md`). A killed backup can leave a `.partial` file or a `.cella-backup-*` folder in the backup
+  folder; nothing removes them yet, and keeping only the last backups never touches them.
 - Restore (OFF-03b) reuses `BackupArchive`.
 - Power loss is not tested. The archive is forced to the disk before its rename, but a rename alone
   does not prove power-loss durability.
