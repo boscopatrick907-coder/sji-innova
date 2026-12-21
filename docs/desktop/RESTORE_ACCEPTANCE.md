@@ -10,8 +10,8 @@ This file collects that evidence, in four parts:
 
 | Part | What | Status |
 | --- | --- | --- |
-| **d1** | The full comparison, automated: `RestoreAcceptanceTest` | This PR |
-| d2 | A full disk while writing a backup and while preparing a restore | Next |
+| d1 | The full comparison, automated: `RestoreAcceptanceTest` | #62 |
+| **d2** | A full disk while writing a backup and while preparing a restore: `FullDiskTest` | This PR |
 | d3 | Checks by hand with a real USB key and the real windows | Later |
 | d4 | Every acceptance item mapped to its tests, CI runs and hand checks | Last |
 
@@ -80,6 +80,48 @@ The test caught the first 6. The seventh is still refused by the restore's upgra
 installation stays unchanged, which is what this test checks; `BackupArchiveTest.aBackupFromANewerCellaIsRefused`
 catches that rule itself.
 
+## A full disk (OFF-03d2)
+
+A backup writes a ZIP on the key, then checks it there. Preparing a restore copies the chosen backup into
+the data folder, then unpacks it. Each of these big writes can meet a full disk or USB key.
+
+**Fixed here:** `BackupArchive` used to report every failure while reading a backup as "the backup cannot be
+used". So a disk that filled up while a restore was being prepared made Settings say **"This file is not a
+Cella backup that can be used"**, and while checking a new backup on the key, "The backup did not pass its
+check". Now a failure to write the copy is thrown as it is. Settings then says "Could not finish." followed
+by the system's own words, for example "There is not enough space on the disk". The backup itself is not
+blamed.
+
+**How it is tested:** a small hook, `Writing`, opens the files that a backup or a restore writes. It is
+package-private, and the real one is `Files.newOutputStream`. `FullDiskTest` gives it a fake disk with a few
+bytes left, shared by every file it opens. A write that does not fit writes what fits, then fails with
+Windows' words, as a real full disk does.
+
+| Test | Checks |
+| --- | --- |
+| `aFullKeyWhileWritingTheBackupLeavesNothingBehindAndKeepsTheLastBackupRecord` | After a good backup, the next one meets a full key while writing its ZIP: the disk's own failure, no new backup, no part file, no work folder, the last-backup record still names the earlier backup, the shop unchanged. With room again, a sale and a backup work |
+| `aFullKeyWhileCheckingTheBackupItWroteIsNotTakenForAFailedCheck` | Room for the ZIP, not for the copy it checks: the disk's own failure, not "failed its check"; nothing left on the key; the record unchanged |
+| `aFullDiskWhileCopyingTheChosenBackupLeavesNothingAndChangesNothing` | The copy of the chosen backup fails: the disk's own failure; nothing scheduled; nothing left in `restore/`; every other file of the shop unchanged, byte for byte |
+| `aFullDiskWhileUnpackingIsNotTakenForADamagedBackupAndLeavesNothing` | Room for the copy, not for what it holds: the disk's own failure, **not "not a Cella backup"**; nothing left; the shop unchanged. With room again, the same backup is prepared |
+
+**Rules broken on purpose,** each alone; `FullDiskTest` caught every one:
+
+- a full disk while unpacking is called a bad backup;
+- a failed write of the copy is not told apart from a bad backup;
+- the ZIP is not written through the hook;
+- the ZIP's check is not written through the hook;
+- a failed backup leaves its part file;
+- a failed backup leaves its work folder;
+- a failed preparation leaves its copy;
+- the chosen file is not copied through the hook;
+- the backup is not unpacked through the hook.
+
+**Not simulated:** SQLite's own copy of the database (`VACUUM INTO`) on the key writes outside Java's
+streams. If the key fills up there, SQLite reports an error and the backup stops the way any failure does:
+its work folder is removed, nothing gets a backup's final name, and no success is recorded. The kill drill
+in `BackupServiceTest` shows that even a Cella killed at that moment leaves no finished backup and no
+success record. The real check is by hand with a nearly full USB key (d3).
+
 ## Already covered by earlier PRs
 
 These run in CI on Windows and Linux with every build. d4 will map each one to the acceptance items.
@@ -95,5 +137,6 @@ These run in CI on Windows and Linux with every build. d4 will map each one to t
 
 ## Not covered yet
 
-- A full disk (d2), the real USB key and the real windows (d3), and the complete mapping (d4).
+- The real USB key and the real windows (d3), and the complete mapping (d4).
+- A full disk during SQLite's own copy of the database is checked by hand only (d3).
 - A real power cut: a forced file sync before each rename is not proof of power-loss durability.
