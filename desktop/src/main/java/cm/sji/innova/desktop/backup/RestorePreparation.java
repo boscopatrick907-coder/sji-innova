@@ -72,12 +72,19 @@ public final class RestorePreparation {
     private final LocalAppData location;
     private final UUID shopId;
     private final Clock clock;
+    private final Writing writing;
 
     /** {@code shopId} is the shop open in this Cella, to say whether a backup is of the same shop. */
     public RestorePreparation(LocalAppData location, UUID shopId, Clock clock) {
+        this(location, shopId, clock, Writing.FILES);
+    }
+
+    /** For tests: {@code writing} opens the copy and the unpacked files, to act like a full disk (OFF-03d2). */
+    RestorePreparation(LocalAppData location, UUID shopId, Clock clock, Writing writing) {
         this.location = Objects.requireNonNull(location, "location");
         this.shopId = Objects.requireNonNull(shopId, "shopId");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.writing = Objects.requireNonNull(writing, "writing");
     }
 
     /**
@@ -94,9 +101,9 @@ public final class RestorePreparation {
             boolean prepared = false;
             try {
                 Path archive = folder.resolve(ARCHIVE);
-                String archiveSha = copy(chosen, archive);
+                String archiveSha = copy(chosen, archive, writing);
                 Path staged = Files.createDirectory(folder.resolve(STAGED));
-                BackupArchive.Contents contents = BackupArchive.extract(archive, staged);
+                BackupArchive.Contents contents = BackupArchive.extract(archive, staged, writing);
                 upgrade(staged.resolve("cella.db"));
                 verify(staged, contents);
                 Summary summary = new Summary(restoreId, archiveSha, contents.shopId(), contents.shopId().equals(shopId),
@@ -241,10 +248,10 @@ public final class RestorePreparation {
     }
 
     /** The only read of the chosen file: a bounded copy, and the SHA-256 of what was copied. */
-    private static String copy(Path chosen, Path archive) throws IOException {
+    private static String copy(Path chosen, Path archive, Writing writing) throws IOException {
         MessageDigest sha = digest();
         try (InputStream in = Files.newInputStream(chosen);
-             OutputStream out = Files.newOutputStream(archive, StandardOpenOption.CREATE_NEW)) {
+             OutputStream out = writing.open(archive, StandardOpenOption.CREATE_NEW)) {
             byte[] buffer = new byte[64 * 1024];
             long total = 0;
             for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
