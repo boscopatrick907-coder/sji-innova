@@ -92,7 +92,8 @@ Agreed with Patrick on 14 November: Cella reminds the shop after 7 days without 
 Agreed with Patrick on 14 November: **off unless the shop turns it on**, and the shop chooses how many.
 
 - **Under the backup buttons:** "Old backups in this folder" and a list: *Keep every backup* (the
-  default), or *Keep only the last 5*, *10*, *20* or *30*. A muted line says what it does.
+  default), or *Keep only the last 5*, *10*, *20* or *30*. A muted line says what the saved choice does. With *Keep
+  every backup* it says "Cella deletes no backup. Choose a number to keep only the last ones." (OFF-03d3).
 - **The choice is saved at once,** in the background, in `backup-settings.properties` (`BackupSettings`,
   key `keepLast`). "Saved. From the next backup, Cella keeps the last 10 backups in this folder." If it
   cannot be saved, the screen says why and shows the old choice again.
@@ -115,6 +116,8 @@ Agreed with Patrick on 14 November: **off unless the shop turns it on**, and the
 - **A settings file that cannot be read, or a number that is not offered,** counts as *Keep every backup*:
   nothing is deleted by mistake.
 
+![Every backup kept, 960×600](images/settings-keep-all-960-fr.png)
+
 ![Keeping only the last backups, 960×600](images/settings-keep-960-fr.png)
 
 ![After a backup that deleted two old ones, 1100×720](images/settings-keep-done-1100-fr.png)
@@ -125,7 +128,7 @@ Agreed with Patrick on 14 November: **off unless the shop turns it on**, and the
 | --- | --- | --- |
 | Nothing chosen | "Replace this shop with a backup." | *Choose a backup…* |
 | Checking | "Checking the backup… The shop is not changed." | all disabled |
-| A backup chosen | Shop (this shop, or another shop with its ID), the backup's date, products, sales, stock movements, photos, and set-aside files if any. Warning: "Records made after this backup will be replaced. Two computers must not keep working on copies of the same shop." For another shop's backup, first: "This backup is of another shop. After the restore, this computer works on that shop." | *Restore at the next start*, *Cancel* |
+| A backup chosen | Shop (this shop, or another shop with its ID), the backup's date, products, sales, stock movements, photos (each counted once, although it is kept with its thumbnail), and set-aside files if any. Warning: "Records made after this backup will be replaced. Two computers must not keep working on copies of the same shop." For another shop's backup, first: "This backup is of another shop. After the restore, this computer works on that shop." | *Restore at the next start*, *Cancel* |
 | Scheduled | The same summary, and "A restore is scheduled. Close Cella and open it again to restore the backup made on *date*." | *Cancel the restore* |
 | Scheduled, but its note cannot be read | "The scheduled restore cannot be read. Cancel it, then choose the backup again." | *Cancel the restore* |
 
@@ -189,7 +192,7 @@ The next success removes an earlier refusal.
 
 ## Tests
 
-**`SettingsPanelTest` (21).** Most tests give the screen fake actions that fail if they are called on the
+**`SettingsPanelTest` (22).** Most tests give the screen fake actions that fail if they are called on the
 Swing event thread. The last test uses the shop's own services on a disposable shop.
 
 | Test | Checks |
@@ -232,12 +235,12 @@ Swing event thread. The last test uses the shop's own services on a disposable s
 `SettingsPanelTest` also has `theCardRemindsAfterSevenDaysWithoutABackupAndASavedBackupTellsTheWindow`:
 the card's reminder, the window told after a saved backup, and not after a refused one.
 
-**Keeping only the last backups (OFF-03c4c):** four more `SettingsPanelTest` tests (21 in all, with the
-two review tests below), and `BackupRetentionTest` (8) in `BACKUP.md`.
+**Keeping only the last backups (OFF-03c4c):** four more `SettingsPanelTest` tests (22 in all, with the
+two review tests and the OFF-03d3 test below), and `BackupRetentionTest` (8) in `BACKUP.md`.
 
 | Test | Checks |
 | --- | --- |
-| `theNumberOfBackupsToKeepIsShownThenSavedOffTheSwingThreadAndTheOldChoiceComesBackIfItCannotBeSaved` | *Keep every backup* before reading; the saved 10 after; the five choices, the list's name and the hint; 20 then every backup saved in the background with their messages; a failed save is explained, the old choice comes back, and showing it saves nothing |
+| `theNumberOfBackupsToKeepIsShownThenSavedOffTheSwingThreadAndTheOldChoiceComesBackIfItCannotBeSaved` | *Keep every backup* before reading; the saved 10 after; the five choices, the list's name and the hint; 20 then every backup saved in the background with their messages; the hint follows the saved choice; a failed save is explained, the old choice comes back, and showing it saves nothing |
 | `afterEachBackupTheOlderOnesAreDeletedOnlyWhenTheShopChoseANumberAndTheScreenSaysWhatHappened` | After each backup, the clean-up with the folder and the number; the messages for deleted, not deleted, a scheduled restore and nothing to delete; a failed clean-up still shows the backup saved and tells the window; with every backup kept, no clean-up |
 | `onTheShopsOwnServicesTheChoiceIsRememberedAndTheNextBackupDeletesTheOldestOne` | A disposable shop with 5 real backups: *Keep only the last 5* is saved in this computer's settings; the next backup deletes only the oldest, keeps the new one and says so; after a restart the choice is shown again |
 | `aKeyPulledOutRightAfterTheBackupKeepsTheBackupDeletesNothingAndSaysTheFolderCannotBeFound` | On the shop's own services, the "key" is moved away between the backup and the clean-up: the backup is saved and the window told; nothing deleted, the folder not created again, the missing-folder message, *Create a backup* disabled. Once it is back, the next backup deletes the two oldest |
@@ -270,6 +273,13 @@ missing destination. If a chosen folder disappears after the screen loaded (or w
 maintenance), the action fails, shows the missing-folder guidance and disables backup until the
 folder is chosen or checked again. A lost folder does not create a new last-success record.
 The general service `create` still supports explicitly creating a new destination for its callers.
+
+Whatever stops a backup or the clean-up after it, a folder that is gone is reported as gone (OFF-03d3).
+SQLite writes its own copy of the database on the key, and reports a key pulled out at that moment in its own
+words ("disk I/O error"); the screen asks for the key instead. If the folder is still there, for example on a
+full key, the failure is shown as it is.
+`aKeyPulledOutWhileTheDatabaseIsCopiedAsksForTheKeyButAnotherDatabaseFailureIsShownAsItIs` checks both, with a
+database failure made by the test, not with a real key.
 
 These are path-availability checks, not proof that a USB device is mounted: a filesystem may leave
 an existing mount directory behind. Actual USB removal/reconnection remains a manual acceptance check.
