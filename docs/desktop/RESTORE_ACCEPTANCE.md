@@ -6,14 +6,137 @@ Corrupt/incompatible backups must leave existing data intact." `CHARLES.md` adds
 identity, the archive, interrupted-restore, saved-request and two-process tests on Windows and Linux,
 and checks by hand with a real USB key.
 
-This file collects that evidence, in four parts:
+This page collects that evidence, in four parts:
 
 | Part | What | Status |
 | --- | --- | --- |
 | d1 | The full comparison, automated: `RestoreAcceptanceTest` | #62 |
-| **d2** | A full disk while writing a backup and while preparing a restore: `FullDiskTest` | This PR |
-| d3 | Checks by hand with a real USB key and the real windows | Later |
-| d4 | Every acceptance item mapped to its tests, CI runs and hand checks | Last |
+| d2 | A full disk while writing a backup and while preparing a restore: `FullDiskTest` | #63 |
+| d3 | Checks by hand in the real windows | Without a USB key: done, three small problems fixed in #64. **With a USB key: not done yet** |
+| **d4** | Every requirement matched to its proof | This PR |
+
+A box in the roadmap means accepted work. This page gives the evidence; Patrick decides what is accepted.
+
+## The result
+
+- **Proven by automated tests, on Windows and Linux in CI:** a shop with photos, stock, sales and a cancellation
+  is backed up and restored into another installation, and everything matches. Damaged, cut or newer backups
+  change nothing. A Cella killed at any step of a restore comes back as the whole old shop or the whole new one.
+- **Checked by hand in the real app, on Windows 10:** a backup, a restore and a restart, in French and English.
+- **Still open:** a real USB key ([USB_CHECKLIST.md](USB_CHECKLIST.md)), and the points under
+  [Not covered](#not-covered).
+
+## Every requirement and its proof
+
+**Proven** means that an automated test or a check by hand shows it. **Partly** says what is missing. Test names
+are `Class.test`. Each runs in the Windows and Linux builds of the PR that adds it; all of them run in one CI build
+once the four PRs are merged.
+
+### The roadmap's acceptance
+
+| Requirement | Proof | Status |
+| --- | --- | --- |
+| Restore a shop with photos and transactions into an isolated installation, and match products, sale totals, balances, photos and recovery behavior | `RestoreAcceptanceTest.restoredOnAnotherComputerTheShopMatchesFieldByFieldAndTheHandWorkedFiguresAndWorkGoesOn` | Proven |
+| Corrupt or incompatible backups leave existing data intact | `RestoreAcceptanceTest.aDamagedTruncatedNewerOrForeignFileLeavesTheOtherInstallationExactlyAsItWas`, `RestorePreparationTest.aFileThatIsNotAGoodBackupIsRefusedAndLeavesNothingBehind` | Proven |
+
+### The roadmap's nine points for OFF-03
+
+| # | Requirement | Proof | Status |
+| --- | --- | --- | --- |
+| 1 | Create and restore from Settings, with destination, progress, result and last backup time | `SettingsPanelTest.aBackupRunsOffTheSwingThreadWithEveryActionDisabledThenShowsItsResult`, `SettingsPanelTest.onTheShopsOwnServicesABackupIsMadeThenARestoreIsScheduledAndCancelled`, `SettingsRouteTest.theSettingsEntryOpensTheScreenOnTheShopsOwnBackupAndRestoreServices`; hand checks 1 to 3. Progress is a message, not a percentage | Proven |
+| 2 | A versioned format with a consistent snapshot, photos, shop identity, manifest and checksums | `BackupServiceTest.aBackupHoldsTheSnapshotTheShopIdThePhotosAndTheDecidedEvidenceEachWithItsChecksum`, `BackupArchiveTest.aBackupFromANewerCellaIsRefused`; the format is in `BACKUP.md` | Proven |
+| 3 | Unfinished requests: captured safely, or the backup is blocked with instructions | Blocked: `BackupServiceTest.noBackupWhileARequestIsSavedAndTheRequestIsNamed`, `BackupServiceTest.noBackupWhileASetAsideFileHasNoDecisionThenItWorksOnceDecided`, `BackupServiceTest.noBackupWhileAnOperationIsInProgressOrTheImportScreenIsOpen`, `SettingsPanelTest.aRefusedBackupSaysWhyInTheShopsWords` | Proven |
+| 4 | Coordinate with every local writer; a supported SQLite snapshot | SQLite's `VACUUM INTO` while the folder is held: `BackupServiceTest.aBackupChangesNothingInTheShopAndNormalWorkGoesOnAfterwards`, `BackupServiceTest.aSaleCommittedJustBeforeACrashIsInTheNextBackup`, `DataFolderCoordinatorTest.productPhotoAndThresholdWritesWaitDuringMaintenanceAndGoOnAfterwards`, `DataFolderCoordinatorTest.maintenanceHoldsEveryOperationLeaseUntilItEnds` | Proven |
+| 5 | Reminders, retention, and a USB or external destination | `BackupReminderTest.dueWithNoBackupOrOneSevenDaysOldButNotBefore`, `BackupRetentionTest.theNewestBackupsOfThisShopFromThisComputerAreKeptAndTheOlderOnesDeletedOldestFirst`, `SettingsPanelTest.theRememberedFolderIsOfferedFirstAndAChosenFolderIsRememberedOffTheSwingThread` | **Partly:** no real USB key yet |
+| 6 | Check paths, format, version, checksums and the database before a restore; unpack aside; keep the current data until the end | `BackupArchiveTest.unsafeOrDuplicateNamesAreRefused`, `BackupArchiveTest.aChangedByteIsRefused`, `BackupArchiveTest.aDatabaseThatDoesNotMatchItsManifestIsRefused`, `RestorePreparationTest.aBackupIsCopiedCheckedUnpackedAndSummarisedWithoutChangingTheShop`, `RestoreInstallerTest.aScheduledRestoreReplacesTheShopAndKeepsTheOldOneAside` | Proven |
+| 7 | Every window and process stops writing; the shop and date are shown; a pre-restore backup is made | `RestoreInstallerTest.anotherOpenCellaStopsARestoreAtStartUpUntilItCloses`, `SettingsPanelTest.aBackupOfAnotherShopShowsWhatItHoldsAndBothWarningsThenIsScheduledThenCancelled`, `RestoreInstallerTest.aScheduledRestoreReplacesTheShopAndKeepsTheOldOneAside`; hand checks 2 and 3 | Proven |
+| 8 | Shop and operation identity; device identity on the same or another computer; no request duplicated between copies | `RestoreInstallerTest.aBackupOfAnotherShopBringsThatShopButThisComputerKeepsItsDeviceId`, `RestoreInstallerTest.setAsideFilesOfTheBackupStayInactiveAndTheOldShopsGoAside`; a backup never holds a saved request (point 3). Cella warns that two computers must not keep working on copies of one shop; it cannot prevent it | Proven |
+| 9 | Say that a restore goes back to the backup's date; promise no later sale | `RestoreAcceptanceTest.restoredOnTheSameComputerTheShopGoesBackToTheBackupAndLaterSalesStayWithTheOldShop`, `SettingsPanelTest.aPreparedRestoreCanBeDiscardedAndABackupOfThisShopHasNoShopWarning`; hand check 3 | Proven |
+
+### Charles's brief (`CHARLES.md`)
+
+| Requirement | Proof | Status |
+| --- | --- | --- |
+| The full comparison: products, photos, stock, sales and cancellations, evidence, device identity | `RestoreAcceptanceTest` (3 tests), described below | Proven |
+| Archive, interrupted-restore, pending-work and two-process tests, on Windows and Linux | `BackupArchiveTest`, `RestoreInstallerTest`, `BackupServiceTest`, `DataFolderCoordinatorTest`; see [Builds](#builds) | Proven |
+| Retention: off by default | `BackupSettingsTest.everyBackupIsKeptUntilTheShopChoosesANumberAndOnlyAnOfferedNumberCounts` | Proven |
+| Retention: corrupt or foreign archives are left alone | `BackupRetentionTest.everyFileThatIsNotSurelyAnOldBackupOfThisShopFromThisComputerIsLeftAlone` | Proven |
+| Retention: an unavailable destination, and failures during the clean-up | `BackupRetentionTest.aFolderThatIsNoLongerThereIsRefusedAndNothingIsDeleted`, `BackupRetentionTest.aBackupThatCannotBeDeletedIsReportedAndKeptAndTheOthersAreStillDeleted` | Proven |
+| Retention: never the last valid backup, a pre-restore backup, an old generation or a scheduled restore | `BackupRetentionTest.theLastRecordedBackupIsKeptEvenWithAnOlderDateAndACopyOfAKeptBackupIsKeptWithItButNotCountedTwice`, `BackupRetentionTest.afterARealRestoreThePreRestoreBackupAndTheOldGenerationInTheDataFolderAreNeverTouched`, `BackupRetentionTest.nothingIsDeletedWhileARestoreIsScheduledOrUnderWay` | Proven |
+| Native UI checks | [Checks by hand](#checks-by-hand-off-03d3) on Windows 10 | **Partly:** not on Linux |
+| Real USB removal and reconnection | [USB_CHECKLIST.md](USB_CHECKLIST.md) | **Open** |
+
+### The design's review checklist (`BACKUP_RESTORE.md`)
+
+| Requirement | Proof | Status |
+| --- | --- | --- |
+| All production file and database access takes part in the folder's ownership | `DataFolderCoordinatorTest`, `DatabaseGateTest`, `BackupServiceTest.lastBackupMetadataWaitsForFolderMaintenance`, `RestorePreparationTest.readingAScheduledRestoreWaitsForFolderMaintenance`, `BackupSettingsTest.readingAndRememberingWaitWhileABackupOrRestoreHoldsTheFolder`, `EvidenceServiceTest.recordingADecisionWaitsDuringMaintenanceThenGoesOn` | Proven for today's writers. No test can prove it for code written later |
+| An idle second process prevents maintenance; a failure to take ownership changes nothing | `DataFolderCoordinatorTest.anIdleCellaElsewhereStopsMaintenanceAndThisOneCarriesOnNormally`, `BackupServiceTest.noBackupWhileAnotherCellaHasTheShopOpen`, `RestoreInstallerTest.withNothingScheduledNothingHappensButAnotherOpenCellaStopsARestoreBeforeAnythingMoves` | Proven |
+| Pending work and evidence are checked again under ownership; a rename is not a decision | `RestoreInstallerTest.aSavedRequestAnUndecidedSetAsideFileOrAFailedPreRestoreBackupStopsItBeforeAnythingMoves`, `BackupServiceTest.noBackupWhileASetAsideFileHasNoDecisionThenItWorksOnceDecided` | Proven |
+| Only an archive read back and checked gets a final name and a success record | `BackupServiceTest.aBackupKilledJustBeforeItsFinalNameLeavesNoBackupAndNoSuccessRecord`, `BackupServiceTest.aBackupThatCannotTakeItsFinalNameLeavesNoNewBackupAndKeepsTheLastSuccessRecord`, `FullDiskTest.aFullKeyWhileCheckingTheBackupItWroteIsNotTakenForAFailedCheck` | Proven |
+| Preparing or upgrading never changes the active shop before ownership and the pre-restore backup | `RestorePreparationTest.aBackupIsCopiedCheckedUnpackedAndSummarisedWithoutChangingTheShop`, `RestorePreparationTest.aBackupFromAnOlderCellaIsBroughtUpToDateInTheCopyOnly` | Proven |
+| A durable journal handles a kill between any two moves | `RestoreInstallerTest.aCellaKilledAfterAnyStepComesBackAsTheWholeOldShopOrTheWholeNewOne` | Proven for a killed process, not for a power cut |
+| Old WAL/SHM files never go with the restored database; old committed data stays recoverable | `RestoreInstallerTest.aLogLeftBesideTheOldDatabaseGoesAsideWithItAndComesBackWithIt`, `RestoreInstallerTest.aSaleCommittedByACrashedCellaIsKeptWithTheOldShop` | Proven |
+| Windows and Linux tests cover normal, failed and killed processes, and end without orphan readers | [Builds](#builds) | **Partly:** one start-page test sometimes ends with a late reader, see [Builds](#builds) |
+
+### The design's crash acceptance
+
+| Requirement | Proof | Status |
+| --- | --- | --- |
+| Kill a real process at every move, journal phase and the final commit; restart without editing files; a coherent old or new shop | `RestoreInstallerTest.aCellaKilledAfterAnyStepComesBackAsTheWholeOldShopOrTheWholeNewOne` | Proven |
+| The device policy, no active request restored, evidence kept | `RestoreInstallerTest.aBackupOfAnotherShopBringsThatShopButThisComputerKeepsItsDeviceId`, `RestoreInstallerTest.setAsideFilesOfTheBackupStayInactiveAndTheOldShopsGoAside`, `RestoreInstallerTest.aCellaStartingAfterACrashInTheMiddleOfARestorePutsTheOldShopBackBeforeReadingItsIdentity` | Proven |
+| No duplicate business writes | The kill test compares every restored item with its fingerprint; `RestoreAcceptanceTest` compares every sale and movement | Proven |
+| Recovery repeated after a second kill | `RestoreInstallerTest.aCellaKilledWhilePuttingTheOldShopBackIsRecoveredAgain` | Proven |
+| Full disk | `FullDiskTest` (4 tests): writing a backup and preparing a restore | **Partly:** a full disk during the pre-restore backup at start-up, and during SQLite's own copy, is not tested |
+| A failed pre-restore backup | `RestoreInstallerTest.aSavedRequestAnUndecidedSetAsideFileOrAFailedPreRestoreBackupStopsItBeforeAnythingMoves` | Proven |
+| A checksum failure | `BackupArchiveTest.aChangedByteIsRefused`, `RestoreInstallerTest.changedPreparedFilesOrADamagedNoteOrJournalStopItBeforeAnythingMoves` | Proven |
+| A migration failure | `RestorePreparationTest.anUpgradeThatFailsLeavesNothingBehindAndChangesNothing` | Proven |
+| An unavailable target | `SettingsPanelTest.aBackupFolderDisconnectedAfterLoadingMustNotBeRecreated`, `SettingsPanelTest.aKeyPulledOutWhileTheDatabaseIsCopiedAsksForTheKeyButAnotherDatabaseFailureIsShownAsItIs`, with a folder that goes away | **Partly:** no real USB key yet |
+
+## Builds
+
+Each build runs `clean verify` and the packaged app's checks on Windows and Linux.
+
+| PR | Commit | Windows and Linux |
+| --- | --- | --- |
+| #61 Keep only the last backups | `457f2ce` | [green](https://github.com/boscopatrick907-coder/sji-innova/actions/runs/46392736468) |
+| #62 The full comparison | `bd89f02` | [green](https://github.com/boscopatrick907-coder/sji-innova/actions/runs/46401940775) |
+| #63 A full disk | `545c1de` | [green](https://github.com/boscopatrick907-coder/sji-innova/actions/runs/51115525462) |
+| #64 The Settings fixes | `7d93194` | [green](https://github.com/boscopatrick907-coder/sji-innova/actions/runs/51139724963) |
+
+**The four PRs together,** merged on one Windows computer without conflicts: all 495 tests passed (106 core, 389
+desktop) on 22 December. CI tests them together when they are merged into `main`.
+
+**A test that sometimes fails at its clean-up:** `ShellPanelTest.failureShowsTheErrorPageAndMainPageCanFollowAfterRetry`
+(the start page, not backup or restore). On 30 November and on 22 December, on a busy computer, its checks passed,
+then its temporary folder could not be deleted because something wrote there late. Run again, it passes. It has not
+failed in the CI builds above.
+
+## Checks by hand (OFF-03d3)
+
+In the real app on Windows 10, screen 1366×768, with #61, #62 and #63 together, on 22 December 2026. The disposable
+shop comes from [MakeTrialShop.java](MakeTrialShop.java): 4 products, 3 sales, 11 stock movements, 2 photos. After
+each check, the files were compared on the disk.
+
+| Check | Result |
+| --- | --- |
+| **1.** In French: choose a folder, make a backup | "Sauvegarde enregistrée", "(aujourd'hui)", and the reminder goes. One ZIP on the disk; its SHA-256 is the one Cella recorded; nothing unfinished left. The folder is remembered after a restart |
+| **2.** In French, at 960×600: restore that backup, restart | The card, its message and its button fit. After the restart, every database table and every photo is the same as in the backup. The old shop is kept aside with its own pre-restore backup. The device ID has not changed. No sale had been made in between, so check 3 repeats it with one |
+| **3.** In English, at 960×600: a sale of 6 bags after the backup (stock 10 → 4), restore, restart | Stock is back to **10** and the sales history shows REC-1, REC-2 and REC-3 only. The later sale is kept in the old shop, set aside, and in its pre-restore backup. Everything else as in check 2 |
+
+Charles did checks 1 and 2, and the start of check 3. From the sale's confirmation on, check 3 was clicked in the same
+window by a desktop-control tool, at Charles's request.
+
+![A restore scheduled, 960×600](images/restore-check-scheduled-960-en.jpg)
+
+![The sales history after the restore: the later sale is gone](images/restore-check-history-en.jpg)
+
+**Found and fixed in #64:** the restore card counted each photo twice (the pictures above are from before the fix);
+the hint under *Keep every backup* spoke of deleting; a key lost while SQLite copies the database was not reported as
+lost (found by reading the code, not seen in the app).
+
+**Found in other screens, not changed:** in French, Stock writes "47.5" where Sales writes "47,5"; at 960×600, the
+basket's lines are hidden while Sales asks if the cash was received.
 
 ## The full comparison (OFF-03d1)
 
@@ -120,23 +243,19 @@ Windows' words, as a real full disk does.
 streams. If the key fills up there, SQLite reports an error and the backup stops the way any failure does:
 its work folder is removed, nothing gets a backup's final name, and no success is recorded. The kill drill
 in `BackupServiceTest` shows that even a Cella killed at that moment leaves no finished backup and no
-success record. The real check is by hand with a nearly full USB key (d3).
+success record. The real check is by hand with a nearly full USB key (`USB_CHECKLIST.md`, U7 to U9).
 
-## Already covered by earlier PRs
+## Not covered
 
-These run in CI on Windows and Linux with every build. d4 will map each one to the acceptance items.
-
-- **Archives:** `BackupArchiveTest` (changed bytes, unlisted or missing entries, unsafe names, newer
-  Cella, mismatched database, damaged manifest).
-- **Preparing a restore:** `RestorePreparationTest` (bad files leave nothing, the chosen file read once,
-  older backups upgraded in the copy only, a failed upgrade, scheduling, cancelling).
-- **Interrupted restore:** `RestoreInstallerTest` (a real Cella killed after every step, a restore put
-  back again after a second kill, a crash before the shop's identity is read, another open Cella).
-- **Saved requests and two Cellas:** `BackupServiceTest` and `DataFolderCoordinatorTest`.
-- **An unavailable USB key:** `SettingsPanelTest` (Patrick's review of #59).
-
-## Not covered yet
-
-- The real USB key and the real windows (d3), and the complete mapping (d4).
-- A full disk during SQLite's own copy of the database is checked by hand only (d3).
-- A real power cut: a forced file sync before each rename is not proof of power-loss durability.
+- **A real USB key:** pulled out, plugged in again, nearly full, full. [USB_CHECKLIST.md](USB_CHECKLIST.md) lists the
+  checks and what to expect.
+- **A key that is no longer mounted, but whose folder still exists** (possible on Linux): Cella checks that the folder
+  exists. It cannot tell that the key is gone, and does not say whether a folder is on another disk.
+- **A real power cut.** Files are forced to the disk before each rename, but that is not proof of power-loss
+  durability.
+- **A full disk** during SQLite's own copy of the database, and during the pre-restore backup at start-up.
+- **Free space** is not checked before a backup starts.
+- **The start page** does not say that a restore ran or was undone; the log does (OFF-03b3b, waiting for Patrick).
+- **Leftovers:** a killed backup can leave a `.partial` file or a `.cella-backup-…` folder on the key. Old shops and
+  pre-restore backups stay in `restore/`. Nothing removes them.
+- **The native windows on Linux.** CI runs the automated tests there.
