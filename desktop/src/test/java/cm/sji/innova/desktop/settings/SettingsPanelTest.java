@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.core.persistence.SqliteProductImportRepository;
+import cm.sji.innova.core.persistence.SqliteProductPhotoRepository;
 import cm.sji.innova.core.product.Product;
+import cm.sji.innova.core.product.photo.ProductPhotoService;
 import cm.sji.innova.core.sale.SaleItemRequest;
 import cm.sji.innova.desktop.backup.BackupException;
 import cm.sji.innova.desktop.backup.BackupRetention;
@@ -23,8 +25,10 @@ import cm.sji.innova.desktop.shell.FolderMaintenanceException;
 import cm.sji.innova.desktop.shell.LocalAppData;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.text.MessageFormat;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,11 +42,13 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 import javax.swing.AbstractButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -58,6 +64,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SettingsPanelTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-12T08:00:00Z"), ZoneId.of("Africa/Douala"));
+
+    private static final String NOTHING_DELETED = "Cella deletes no backup. Choose a number to keep only the last ones.";
 
     @TempDir Path directory;
 
@@ -296,6 +304,7 @@ class SettingsPanelTest {
         SettingsPanel panel = panel(actions, new FakeChooser(), Locale.ENGLISH);
         edt(() -> {
             assertEquals("Keep every backup", keepList(panel).getSelectedItem().toString(), "Before reading: every backup is kept");
+            assertEquals(NOTHING_DELETED, words(panel, "settingsKeepHint"), "and the hint does not speak of deleting");
             return null;
         });
         await(edt(panel::reload));
@@ -315,12 +324,17 @@ class SettingsPanelTest {
         assertEquals("keepLast OptionalInt[20]", actions.calls.getLast());
         edt(() -> {
             assertEquals("Saved. From the next backup, Cella keeps the last 20 backups in this folder.", words(panel, "settingsBackupFeedback"));
+            assertTrue(words(panel, "settingsKeepHint").startsWith("After each new backup, Cella deletes the older ones"), words(panel, "settingsKeepHint"));
             keepList(panel).setSelectedIndex(0);
             return null;
         });
         await(edt(panel::lastWork));
         assertEquals(OptionalInt.empty(), actions.keep);
-        edt(() -> { assertEquals("Saved. Cella keeps every backup.", words(panel, "settingsBackupFeedback")); return null; });
+        edt(() -> {
+            assertEquals("Saved. Cella keeps every backup.", words(panel, "settingsBackupFeedback"));
+            assertEquals(NOTHING_DELETED, words(panel, "settingsKeepHint"), "The hint follows the saved choice");
+            return null;
+        });
 
         actions.keepFailure = new java.io.IOException("The disk is full");
         int calls = actions.calls.size();
@@ -330,6 +344,7 @@ class SettingsPanelTest {
         edt(() -> {
             assertEquals("This choice could not be saved: The disk is full", words(panel, "settingsBackupFeedback"));
             assertEquals("Keep every backup", keepList(panel).getSelectedItem().toString(), "The saved choice is shown again");
+            assertEquals(NOTHING_DELETED, words(panel, "settingsKeepHint"), "A choice that was not saved does not change the hint");
             return null;
         });
         assertEquals(List.of("keepLast OptionalInt[5]"), actions.calls.subList(calls, actions.calls.size()), "Showing it again saves nothing");
@@ -678,6 +693,10 @@ class SettingsPanelTest {
             Product rice = shop.products().create(shop.shopId(), "Rice", 1_000);
             shop.stock().receive(UUID.randomUUID(), shop.shopId(), rice.id(), shop.deviceId(), 10_000, "Delivery");
             shop.sales().makeCashSale(UUID.randomUUID(), shop.shopId(), shop.deviceId(), "REC-1", List.of(new SaleItemRequest(rice.id(), 1_000)));
+            Path picture = directory.resolve("rice.png");
+            ImageIO.write(new BufferedImage(60, 40, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
+            new ProductPhotoService(new SqliteProductPhotoRepository(new SqliteDatabase(location.databaseFile())), location.directory())
+                    .setPhoto(shop.shopId(), rice.id(), picture);
             FakeChooser chooser = new FakeChooser();
             chooser.folder = Optional.of(directory.resolve("usb"));
             Files.createDirectories(directory.resolve("usb")); // A real directory chooser selects an existing folder.
@@ -712,7 +731,8 @@ class SettingsPanelTest {
             edt(() -> { button(panel, "settingsChooseBackup").doClick(); return null; });
             await(edt(panel::lastWork));
             edt(() -> {
-                assertTrue(words(panel, "settingsRestoreSummary").contains("1 products, 1 sales, 2 stock movements"), words(panel, "settingsRestoreSummary"));
+                assertTrue(words(panel, "settingsRestoreSummary").contains("1 products, 1 sales, 2 stock movements, 1 photos"),
+                        "One photo is one photo, although it is kept with its thumbnail: " + words(panel, "settingsRestoreSummary"));
                 button(panel, "settingsConfirmRestore").doClick();
                 return null;
             });
@@ -766,6 +786,44 @@ class SettingsPanelTest {
         }
     }
 
+    @Test
+    void aKeyPulledOutWhileTheDatabaseIsCopiedAsksForTheKeyButAnotherDatabaseFailureIsShownAsItIs() throws Exception {
+        Path usb = Files.createDirectory(directory.resolve("pulled-usb"));
+        FakeActions actions = new FakeActions();
+        actions.remembered = Optional.of(usb);
+        SettingsPanel panel = panel(actions, new FakeChooser(), Locale.ENGLISH);
+        await(edt(panel::reload));
+
+        // The key is there, but full: SQLite's own words, and the shop can try again.
+        actions.making = () -> { throw new SQLException("[SQLITE_FULL] database or disk is full"); };
+        edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+        await(edt(panel::lastWork));
+        edt(() -> {
+            assertEquals("Could not finish. [SQLITE_FULL] database or disk is full", words(panel, "settingsBackupFeedback"));
+            assertTrue(button(panel, "settingsCreateBackup").isEnabled());
+            return null;
+        });
+
+        // The key is pulled out while SQLite writes its copy: SQLite fails, not the file system.
+        actions.making = () -> {
+            Files.delete(usb);
+            throw new SQLException("[SQLITE_IOERR_WRITE] disk I/O error");
+        };
+        edt(() -> { button(panel, "settingsCreateBackup").doClick(); return null; });
+        await(edt(panel::lastWork));
+        edt(() -> {
+            assertEquals("The folder " + usb + " cannot be found. Plug in the USB key, or choose another folder.", words(panel, "settingsBackupFeedback"));
+            assertFalse(button(panel, "settingsCreateBackup").isEnabled(), "No backup until the key is back");
+            assertEquals("No backup yet.", words(panel, "settingsLastBackup"));
+            return null;
+        });
+
+        // The key is back.
+        Files.createDirectory(usb);
+        await(edt(panel::reload));
+        edt(() -> { assertTrue(button(panel, "settingsCreateBackup").isEnabled()); return null; });
+    }
+
     // ----- Helpers -----
 
     /** Answers from its fields, records each call, and fails any call made on the Swing event thread. */
@@ -783,6 +841,7 @@ class SettingsPanelTest {
         Exception scheduledFailure;
         RestorePreparation.Summary summary;
         CountDownLatch hold;
+        Callable<BackupService.Backup> making;   // runs under the real rule for a lost folder
 
         /** Records a read; fails on the Swing thread. */
         private void read(String call) {
@@ -842,6 +901,7 @@ class SettingsPanelTest {
 
         @Override public BackupService.Backup backUp(Path folder) throws Exception {
             called("backUp " + folder);
+            if (making != null) return SettingsPanel.inFolder(folder, making);
             if (hold != null && !hold.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("never released");
             return new BackupService.Backup(folder.resolve("cella-backup-2026-11-12-090000-1a2b3c4d.zip"), "0".repeat(64), UUID.randomUUID(),
                     CLOCK.instant(), UUID.randomUUID(), 9, 2, 1, 3, 2, 0);
@@ -878,7 +938,7 @@ class SettingsPanelTest {
 
     private static RestorePreparation.Summary summary(boolean sameShop, int evidence) {
         return new RestorePreparation.Summary(UUID.randomUUID(), "0".repeat(64), UUID.randomUUID(), sameShop, UUID.randomUUID(),
-                Instant.parse("2026-11-10T14:30:00Z"), 9, 2, 1, 3, 2, evidence, Map.of("cella.db", "0".repeat(64)));
+                Instant.parse("2026-11-10T14:30:00Z"), 9, 2, 1, 3, 4, evidence, Map.of("cella.db", "0".repeat(64)));   // 2 photos, 4 files
     }
 
     private SettingsPanel panel(SettingsPanel.Actions actions, SettingsPanel.Chooser chooser, Locale locale) throws Exception {

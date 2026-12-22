@@ -128,6 +128,7 @@ public final class SettingsPanel extends JPanel {
     private final JButton cancelPrepared;
     private final JButton cancelScheduled;
     private final JComboBox<Choice> keepChoice = new JComboBox<>();
+    private final JLabel keepHint = text("settingsKeepHint");
 
     private Path folder;
     private OptionalInt keep = OptionalInt.empty();
@@ -298,6 +299,7 @@ public final class SettingsPanel extends JPanel {
         if (!(keepChoice.getSelectedItem() instanceof Choice chosen) || chosen.keep().equals(keep)) return;   // shown, not chosen
         work(backupMessage, backupStrip, "", () -> { actions.keepLast(chosen.keep()); return chosen.keep(); }, saved -> {
             keep = saved;
+            showKeepHint();
             tell(backupMessage, backupStrip, FeedbackStrip.Tone.SUCCESS,
                     saved.isPresent() ? f("settings.keep.saved", saved.getAsInt()) : t("settings.keep.savedAll"));
         }, failure -> {
@@ -396,9 +398,8 @@ public final class SettingsPanel extends JPanel {
         say(hint, t("settings.backup.hint"));
         JLabel keepTitle = CatalogStyle.label(t("settings.keep.title"), 14, true);
         keepTitle.setLabelFor(keepChoice);
-        JLabel keepHint = text("settingsKeepHint");
         keepHint.setForeground(CatalogStyle.MUTED);
-        say(keepHint, t("settings.keep.hint"));
+        showKeepHint();
         card.add(stack(lastBackup, folderTitle, folderLabel, hint, row(chooseFolder, createBackup), backupStrip,
                 keepTitle, row(keepChoice), keepHint), BorderLayout.CENTER);
         return card;
@@ -452,6 +453,12 @@ public final class SettingsPanel extends JPanel {
         for (int i = 0; i < keepChoice.getItemCount(); i++) {
             if (keepChoice.getItemAt(i).keep().equals(keep)) keepChoice.setSelectedIndex(i);
         }
+        showKeepHint();
+    }
+
+    /** What the saved choice does: with every backup kept, nothing is ever deleted (OFF-03d3). */
+    private void showKeepHint() {
+        say(keepHint, t(keep.isPresent() ? "settings.keep.hint" : "settings.keep.hint.all"));
     }
 
     private void showFolder() {
@@ -479,7 +486,7 @@ public final class SettingsPanel extends JPanel {
         List<String> lines = new java.util.ArrayList<>(List.of(
                 f("settings.restore.shop", shop),
                 f("settings.restore.date", CatalogStyle.localDateTime(s.createdAt(), locale)),
-                f("settings.restore.counts", s.products(), s.sales(), s.stockMovements(), s.photos())));
+                f("settings.restore.counts", s.products(), s.sales(), s.stockMovements(), s.productPhotos())));
         if (s.evidence() > 0) lines.add(f("settings.restore.evidence", s.evidence()));
         return lines;
     }
@@ -609,6 +616,20 @@ public final class SettingsPanel extends JPanel {
         BackupFolderUnavailable() { super("The chosen backup folder is unavailable"); }
     }
 
+    /**
+     * Runs {@code work} on the chosen backup folder. Whatever stopped it, a folder that is gone is what the shop
+     * must fix first: SQLite, for one, reports a key pulled out during its copy in its own words (OFF-03d3).
+     */
+    static <T> T inFolder(Path folder, Callable<T> work) throws Exception {
+        if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
+        try {
+            return work.call();
+        } catch (Exception failure) {
+            if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
+            throw failure;
+        }
+    }
+
     /** The shop's own services, made fresh for each piece of work, in the background worker. */
     static final class ServiceActions implements Actions {
         private final LocalAppData location;
@@ -655,14 +676,8 @@ public final class SettingsPanel extends JPanel {
             new BackupSettings(location).keepLast(keep);
         }
 
-        @Override public BackupRetention.Outcome removeOld(Path folder, int keep) throws IOException {
-            if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
-            try {
-                return new BackupRetention(location, context.shopId(), context.deviceId()).keepLast(folder, keep);
-            } catch (IOException failure) {
-                if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
-                throw failure;
-            }
+        @Override public BackupRetention.Outcome removeOld(Path folder, int keep) throws Exception {
+            return inFolder(folder, () -> new BackupRetention(location, context.shopId(), context.deviceId()).keepLast(folder, keep));
         }
 
         @Override public Optional<RestorePreparation.Summary> scheduledRestore() throws IOException {
@@ -670,13 +685,7 @@ public final class SettingsPanel extends JPanel {
         }
 
         @Override public BackupService.Backup backUp(Path folder) throws Exception {
-            if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
-            try {
-                return backups().createInExistingFolder(folder);
-            } catch (IOException failure) {
-                if (!Files.isDirectory(folder)) throw new BackupFolderUnavailable();
-                throw failure;
-            }
+            return inFolder(folder, () -> backups().createInExistingFolder(folder));
         }
 
         @Override public RestorePreparation.Summary prepare(Path backup) throws Exception {
