@@ -67,6 +67,11 @@ public final class RestorePreparation {
         public Summary {
             stagedFiles = Map.copyOf(stagedFiles);
         }
+
+        /** The photos a person sees: {@code photos} counts files, and each photo is kept with its thumbnail. */
+        public int productPhotos() {
+            return photos / 2;
+        }
     }
 
     private final LocalAppData location;
