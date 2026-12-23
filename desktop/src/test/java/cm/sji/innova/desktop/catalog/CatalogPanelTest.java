@@ -101,4 +101,43 @@ class CatalogPanelTest {
         edt(()->{assertEquals("Basmati 25 kg",((JTextField)named(ref.get(),"variantName")).getText());((JButton)named(ref.get(),"saveVariant")).doClick();return null;});
         assertTrue(saved.await(5,TimeUnit.SECONDS));assertEquals(1,families.list(shop).size());assertEquals(1,products.list(shop).size());
     }
+    private void await(Callable<Boolean> condition)throws Exception{
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        while(!condition.call()){assertTrue(System.nanoTime()<deadline);Thread.sleep(10);}
+    }
+    private void type(Component root,String field,String text){((JTextField)named(root,field)).setText(text);}
+    private void click(Component root,String button){((JButton)named(root,button)).doClick();}
+    @Test void savedProductIsCorrectedFromItsPageAndKeepsWhatWasNotTouched()throws Exception{
+        var db=new SqliteDatabase(directory.resolve("catalog.db"));db.initialize();
+        var products=new ProductService(new SqliteProductRepository(db));var families=new ProductFamilyService(new SqliteProductFamilyRepository(db),products);
+        families.create(shop,"Riz",null);var own=families.create(shop,"Riz",null);     // two families with one name
+        var p=families.createVariant(shop,own.id(),"Basmati",2800,"FR-7",2000L,"Alimentation","bag",Map.of("Poids","25 kg"));
+        var panel=open(products,families,new StockService(new SqliteStockRepository(db)));
+        edt(()->{panel.showProduct(p.id());click(panel,"editProduct");
+            assertEquals("2800",((JTextField)named(panel,"sellingPrice")).getText());
+            assertFalse(named(panel,"productUnit").isEnabled());
+            type(panel,"sellingPrice","28000");click(panel,"saveVariant");return null;});
+        await(()->edt(()->named(panel,"editProduct")!=null));
+        var saved=products.list(shop).getFirst();
+        assertEquals(new Product(p.id(),shop,"Basmati",28000,p.createdAt(),saved.updatedAt(),2,"FR-7",2000L,"Alimentation","bag",Map.of("Poids","25 kg"),own.id(),p.reference()),saved);
+        assertEquals(2,families.list(shop).size());
+        edt(()->{click(panel,"editProduct");type(panel,"sellingPrice","");click(panel,"saveVariant");
+            assertEquals(Messages.load(Locale.FRENCH).bundle().getString("error.invalidPrice"),((JLabel)named(panel,"variantError")).getText());return null;});
+        assertEquals(saved,products.list(shop).getFirst());
+    }
+    @Test void editFromAnOutdatedPageIsRefusedAndCancelShowsTheNewerProduct()throws Exception{
+        var db=new SqliteDatabase(directory.resolve("catalog.db"));db.initialize();
+        var products=new ProductService(new SqliteProductRepository(db));var families=new ProductFamilyService(new SqliteProductFamilyRepository(db),products);
+        var p=products.create(shop,"Savon",500);
+        var panel=open(products,families,new StockService(new SqliteStockRepository(db)));
+        edt(()->{panel.showProduct(p.id());click(panel,"editProduct");return null;});
+        products.update(p,null,"Savon",600,null,null,null,Map.of());        // another window saves first
+        edt(()->{type(panel,"sellingPrice","700");click(panel,"saveVariant");return null;});
+        String refused=Messages.load(Locale.FRENCH).bundle().getString("error.productChanged");
+        await(()->edt(()->refused.equals(((JLabel)named(panel,"variantError")).getText())));
+        edt(()->{assertEquals("700",((JTextField)named(panel,"sellingPrice")).getText());assertFalse(named(panel,"productUnit").isEnabled());click(panel,"cancelVariant");return null;});
+        await(()->edt(()->named(panel,"editProduct")!=null));
+        assertEquals(600,edt(panel::loadedProducts).getFirst().unitPrice());
+        assertEquals(600,products.list(shop).getFirst().unitPrice());
+    }
 }

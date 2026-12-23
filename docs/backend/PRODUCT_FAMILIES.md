@@ -33,7 +33,8 @@ not by making many blocking queries while rendering cells.
 IDs, internal reference, prices, stock or past sale snapshots. It increments the
 catalog version/timestamp only for an actual grouping change. Repeating the same
 assignment is a no-op. Wrong-shop/missing family/product is rejected; the database
-also enforces same-shop family links. Ungrouping/edit/delete APIs are not added.
+also enforces same-shop family links. `ProductService.update` edits a product and can
+move it to another family or out of one. Family edit/delete APIs are not added.
 
 Existing ProductService.create overloads continue to create standalone products;
 no desktop constructor changes are required. Existing Product constructors remain
