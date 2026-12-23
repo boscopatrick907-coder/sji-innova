@@ -52,4 +52,23 @@ public final class ProductService {
     public List<Product> list(UUID shopId) throws SQLException {
         return repository.findByShop(Objects.requireNonNull(shopId));
     }
+
+    /** The products taken off sale. They cannot be sold or received until they are restored. */
+    public List<Product> listArchived(UUID shopId) throws SQLException {
+        return repository.findArchived(Objects.requireNonNull(shopId));
+    }
+
+    /**
+     * Takes a product off sale without deleting anything: its sales, movements and photo stay.
+     *
+     * @throws ProductHasStockException if its stock is not zero, so goods never leave the records unseen
+     */
+    public void archive(UUID shopId, UUID productId) throws SQLException {
+        repository.setArchived(Objects.requireNonNull(shopId), Objects.requireNonNull(productId), true);
+    }
+
+    /** Puts an archived product back on sale, with the reference it always had. */
+    public void restore(UUID shopId, UUID productId) throws SQLException {
+        repository.setArchived(Objects.requireNonNull(shopId), Objects.requireNonNull(productId), false);
+    }
 }
