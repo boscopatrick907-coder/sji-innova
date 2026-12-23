@@ -57,7 +57,12 @@ public final class BackupArchive {
      * problem.
      */
     public static Contents check(Path archive, Path scratch) throws IOException {
-        return read(archive, scratch, false);
+        return check(archive, scratch, Writing.FILES);
+    }
+
+    /** As {@link #check(Path, Path)}, writing its copy through {@code writing}. */
+    static Contents check(Path archive, Path scratch, Writing writing) throws IOException {
+        return read(archive, scratch, false, writing);
     }
 
     /**
@@ -67,10 +72,19 @@ public final class BackupArchive {
      * After a refusal the folder may hold part of the files: the caller removes it.
      */
     public static Contents extract(Path archive, Path folder) throws IOException {
-        return read(archive, folder, true);
+        return extract(archive, folder, Writing.FILES);
     }
 
-    private static Contents read(Path archive, Path folder, boolean everything) throws IOException {
+    /** As {@link #extract(Path, Path)}, writing each file through {@code writing}. */
+    static Contents extract(Path archive, Path folder, Writing writing) throws IOException {
+        return read(archive, folder, true, writing);
+    }
+
+    /**
+     * Reads and checks the archive. A failure to write the copy (a full disk, a removed key) is thrown as it is:
+     * it says nothing about the backup, so it is never reported as a backup that cannot be used (OFF-03d2).
+     */
+    private static Contents read(Path archive, Path folder, boolean everything, Writing writing) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
             Map<String, ZipEntry> entries = entries(zip);
             Properties manifest = manifest(zip, entries);
@@ -91,7 +105,7 @@ public final class BackupArchive {
                 String sha = manifest.getProperty(item.getValue() + ".sha256");
                 ZipEntry entry = entries.get(item.getKey());
                 OutputStream copy = everything || item.getKey().equals("cella.db")
-                        ? create(folder, item.getKey()) : OutputStream.nullOutputStream();
+                        ? create(folder, item.getKey(), writing) : OutputStream.nullOutputStream();
                 try (InputStream in = zip.getInputStream(entry); copy) {
                     String found = digest(in, size, copy);
                     if (!found.equals(sha)) throw refused("An entry does not match its fingerprint: " + item.getKey());
@@ -111,6 +125,8 @@ public final class BackupArchive {
             return contents;
         } catch (BackupException refused) {
             throw refused;
+        } catch (NotWritten failed) {
+            throw failed.original();
         } catch (IOException | RuntimeException | SQLException damaged) {
             throw new BackupException(BackupException.Reason.CHECK_FAILED, List.of(archive.getFileName().toString()),
                     "The backup cannot be used: " + damaged.getMessage());
@@ -150,12 +166,50 @@ public final class BackupArchive {
     }
 
     /** A new file for a checked entry name, never outside {@code folder} and never over an existing file. */
-    private static OutputStream create(Path folder, String name) throws IOException {
+    private static OutputStream create(Path folder, String name, Writing writing) throws IOException {
         Path root = folder.toAbsolutePath().normalize();
         Path file = root.resolve(name).normalize();
         if (!file.startsWith(root) || file.equals(root)) throw refused("Unsafe entry name: " + name);
-        Files.createDirectories(file.getParent());
-        return Files.newOutputStream(file, StandardOpenOption.CREATE_NEW);
+        try {
+            Files.createDirectories(file.getParent());
+            return new Written(writing.open(file, StandardOpenOption.CREATE_NEW));
+        } catch (IOException failed) {
+            throw new NotWritten(failed);
+        }
+    }
+
+    /** The copy could not be written. Its cause is the real failure, thrown as it is by {@link #read}. */
+    private static final class NotWritten extends IOException {
+        NotWritten(IOException cause) {
+            super(cause.getMessage(), cause);
+        }
+
+        IOException original() {
+            return (IOException) getCause();
+        }
+    }
+
+    /** The copy being written: each failure to write or close it is a {@link NotWritten}. */
+    private static final class Written extends java.io.FilterOutputStream {
+        Written(OutputStream out) {
+            super(out);
+        }
+
+        @Override public void write(int b) throws IOException {
+            try { out.write(b); } catch (IOException failed) { throw new NotWritten(failed); }
+        }
+
+        @Override public void write(byte[] bytes, int offset, int length) throws IOException {
+            try { out.write(bytes, offset, length); } catch (IOException failed) { throw new NotWritten(failed); }
+        }
+
+        @Override public void flush() throws IOException {
+            try { out.flush(); } catch (IOException failed) { throw new NotWritten(failed); }
+        }
+
+        @Override public void close() throws IOException {
+            try { out.close(); } catch (IOException failed) { throw new NotWritten(failed); }
+        }
     }
 
     private static Properties manifest(ZipFile zip, Map<String, ZipEntry> entries) throws IOException {

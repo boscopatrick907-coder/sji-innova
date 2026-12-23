@@ -108,6 +108,7 @@ public final class BackupService {
     private final EvidenceService evidence;
     private final Clock clock;
     private final Publication publication;
+    private final Writing writing;
 
     public BackupService(LocalAppData location, UUID shopId, UUID deviceId, DataFolderCoordinator coordinator,
                          EvidenceService evidence, Clock clock) {
@@ -117,6 +118,12 @@ public final class BackupService {
     /** For tests: {@code publication} takes the place of the final rename. */
     BackupService(LocalAppData location, UUID shopId, UUID deviceId, DataFolderCoordinator coordinator,
                   EvidenceService evidence, Clock clock, Publication publication) {
+        this(location, shopId, deviceId, coordinator, evidence, clock, publication, Writing.FILES);
+    }
+
+    /** For tests: {@code writing} opens the files the backup writes, to act like a full disk (OFF-03d2). */
+    BackupService(LocalAppData location, UUID shopId, UUID deviceId, DataFolderCoordinator coordinator,
+                  EvidenceService evidence, Clock clock, Publication publication, Writing writing) {
         this.location = Objects.requireNonNull(location, "location");
         this.shopId = Objects.requireNonNull(shopId, "shopId");
         this.deviceId = Objects.requireNonNull(deviceId, "deviceId");
@@ -124,6 +131,7 @@ public final class BackupService {
         this.evidence = Objects.requireNonNull(evidence, "evidence");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.publication = Objects.requireNonNull(publication, "publication");
+        this.writing = Objects.requireNonNull(writing, "writing");
     }
 
     /** Makes, checks and publishes a backup in {@code destination}, then returns it. */
@@ -174,10 +182,10 @@ public final class BackupService {
             Path published = target.resolve("cella-backup-" + NAME.format(now.atZone(clock.getZone())) + "-"
                     + backupId.toString().substring(0, 8) + ".zip");
             partial = target.resolve(published.getFileName() + "." + backupId + ".partial");
-            writeZip(partial, manifest, work, entries);
+            writeZip(writing, partial, manifest, work, entries);
 
             Path scratch = Files.createDirectory(work.resolve("check"));
-            BackupArchive.Contents read = BackupArchive.check(partial, scratch);
+            BackupArchive.Contents read = BackupArchive.check(partial, scratch, writing);
             if (!read.backupId().equals(backupId) || !read.shopId().equals(shopId) || read.products() != facts.products()
                     || read.sales() != facts.sales() || read.stockMovements() != facts.stockMovements()) {
                 throw new BackupException(BackupException.Reason.CHECK_FAILED, List.of(partial.getFileName().toString()),
@@ -386,8 +394,9 @@ public final class BackupService {
         return (String.join("\n", lines) + "\n").getBytes(StandardCharsets.ISO_8859_1);
     }
 
-    private static void writeZip(Path partial, byte[] manifest, Path work, Map<String, Entry> entries) throws IOException {
-        try (OutputStream file = Files.newOutputStream(partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+    private static void writeZip(Writing writing, Path partial, byte[] manifest, Path work, Map<String, Entry> entries)
+            throws IOException {
+        try (OutputStream file = writing.open(partial, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
              ZipOutputStream zip = new ZipOutputStream(file)) {
             zip.putNextEntry(new ZipEntry(BackupArchive.MANIFEST));
             zip.write(manifest);
