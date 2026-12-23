@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -33,7 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** OFF-03c4: the backup folder this computer remembers, in {@code backup-settings.properties}. */
+/** OFF-03c4: the backup folder this computer remembers, and how many backups to keep, in {@code backup-settings.properties}. */
 class BackupSettingsTest {
     @TempDir Path directory;
     private LocalAppData location;
@@ -85,6 +86,33 @@ class BackupSettingsTest {
     }
 
     @Test
+    void everyBackupIsKeptUntilTheShopChoosesANumberAndOnlyAnOfferedNumberCounts() throws Exception {
+        BackupSettings settings = new BackupSettings(location);
+        assertEquals(OptionalInt.empty(), settings.keepLast(), "Off until the shop turns it on");
+        settings.rememberFolder(directory.resolve("usb"));
+
+        settings.keepLast(OptionalInt.of(10));
+        assertEquals(OptionalInt.of(10), new BackupSettings(location).keepLast(), "Read again, as after a restart");
+        assertEquals(Optional.of(directory.resolve("usb").toAbsolutePath().normalize()), settings.folder(), "The folder is kept");
+        settings.keepLast(OptionalInt.empty());
+        assertEquals(OptionalInt.empty(), settings.keepLast(), "Back to keeping every backup");
+        assertEquals(Optional.of(directory.resolve("usb").toAbsolutePath().normalize()), settings.folder());
+
+        Path file = location.directory().resolve(BackupSettings.FILE);
+        for (String unusable : List.of("1", "7", "0", "-5", "100", "ten", "10 backups", "", "\\uZZZZ")) {
+            Files.writeString(file, "format=1\nkeepLast=" + unusable + "\n", StandardCharsets.UTF_8);
+            assertEquals(OptionalInt.empty(), new BackupSettings(location).keepLast(), "keepLast=" + unusable);
+        }
+        for (int choice : BackupSettings.KEEP_CHOICES) {
+            Files.writeString(file, "format=1\nkeepLast= " + choice + " \n", StandardCharsets.UTF_8);
+            assertEquals(OptionalInt.of(choice), new BackupSettings(location).keepLast());
+        }
+        String before = Files.readString(file, StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> settings.keepLast(OptionalInt.of(3)), "Only an offered number is saved");
+        assertEquals(before, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
     void readingAndRememberingWaitWhileABackupOrRestoreHoldsTheFolder() throws Exception {
         BackupSettings settings = new BackupSettings(location);
         try (var worker = Executors.newSingleThreadExecutor()) {
@@ -110,8 +138,10 @@ class BackupSettingsTest {
         SwingUtilities.invokeAndWait(() -> {
             try { settings.folder(); } catch (Throwable refused) { refusals.add(refused); }
             try { settings.rememberFolder(directory.resolve("usb")); } catch (Throwable refused) { refusals.add(refused); }
+            try { settings.keepLast(); } catch (Throwable refused) { refusals.add(refused); }
+            try { settings.keepLast(OptionalInt.of(10)); } catch (Throwable refused) { refusals.add(refused); }
         });
-        assertEquals(2, refusals.size());
+        assertEquals(4, refusals.size());
         refusals.forEach(refused -> assertTrue(refused instanceof IllegalStateException, refused.toString()));
         assertFalse(Files.exists(location.directory().resolve(BackupSettings.FILE)));
     }
