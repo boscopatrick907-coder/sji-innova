@@ -32,11 +32,13 @@ public final class CatalogPanel extends JPanel {
     private final FeedbackStrip errorFeedback;
     private final JButton refresh;
     private List<Product> items = List.of();
+    private List<Product> archived = List.of();
     private List<ProductFamily> groups = List.of();
     private Map<UUID,StockLevel> levels = Map.of();
     private boolean stockFailed;
     private UUID family, selected;
-    private boolean variants, saving;
+    private boolean variants, saving, archive;
+    private String done;
     private long generation;
     private long historySequence;
     private String filter = "";
@@ -79,21 +81,22 @@ public final class CatalogPanel extends JPanel {
         refresh.setEnabled(false);body.removeAll();body.add(new JLabel(t("catalog.loading")));body.revalidate();body.repaint();
         new SwingWorker<Snapshot,Void>(){
             protected Snapshot doInBackground() throws Exception {
-                var p=products.list(shop);var f=families.list(shop);
+                var p=products.list(shop);var old=products.listArchived(shop);var f=families.list(shop);
                 Map<UUID,StockLevel> l=new HashMap<>();boolean unavailable=false;
                 try{for(var level:stock.list(shop))l.put(level.productId(),level);}catch(Exception ex){unavailable=true;}
-                return new Snapshot(p,f,l,unavailable);
+                return new Snapshot(p,old,f,l,unavailable);
             }
             protected void done(){
                 try{
                     Snapshot s=get();if(request!=generation)return;
-                    items=s.items;groups=s.groups;levels=s.levels;stockFailed=s.stockFailed;
+                    items=s.items;archived=s.archived;groups=s.groups;if(archived.isEmpty())archive=false;levels=s.levels;stockFailed=s.stockFailed;
                     String previous=(String)category.getSelectedItem();category.removeAllItems();category.addItem(t("catalog.allCategories"));
                     TreeSet<String> values=new TreeSet<>();
                     for(var p:items)if(p.category()!=null)values.add(p.category());
                     for(var f:groups)if(f.category()!=null)values.add(f.category());
                     values.forEach(category::addItem);if(previous!=null&&values.contains(previous))category.setSelectedItem(previous);
-                    error.setText(stockFailed?t("catalog.stockError"):" ");render();
+                    errorFeedback.setTone(done==null||stockFailed?FeedbackStrip.Tone.ERROR:FeedbackStrip.Tone.SUCCESS);
+                    error.setText(stockFailed?t("catalog.stockError"):done==null?" ":done);done=null;render();
                     initial.complete(null);ready.complete(null);
                 }catch(Exception ex){
                     Throwable cause=ex instanceof ExecutionException?ex.getCause():ex;
@@ -103,12 +106,13 @@ public final class CatalogPanel extends JPanel {
             }
         }.execute();return ready;
     }
-    private record Snapshot(List<Product> items,List<ProductFamily> groups,Map<UUID,StockLevel> levels,boolean stockFailed){}
+    private record Snapshot(List<Product> items,List<Product> archived,List<ProductFamily> groups,Map<UUID,StockLevel> levels,boolean stockFailed){}
     private static String fold(String text){return Normalizer.normalize(text,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);}
     private String groupName(UUID id){return groups.stream().filter(f->f.id().equals(id)).map(ProductFamily::name).findFirst().orElse(t("catalog.ungrouped"));}
     private String unit(String code){return code.equals("kg")?"kg":t("unit."+code).toLowerCase(Locale.ROOT);}
     private String quantityUnit(String code,long milli){String label=unit(code);return !code.equals("kg")&&Math.abs(milli)!=1000?label+"s":label;}
-    private String balance(Product p){var l=levels.get(p.id());return stockFailed||l==null?t("catalog.unavailable"):numbers.format(BigDecimal.valueOf(l.quantityMilli(),3))+" "+quantityUnit(p.unit(),l.quantityMilli());}
+    private Product find(UUID id){return java.util.stream.Stream.concat(items.stream(),archived.stream()).filter(i->i.id().equals(id)).findFirst().orElse(null);}
+    private String balance(Product p){if(archived.contains(p))return numbers.format(0)+" "+quantityUnit(p.unit(),0);var l=levels.get(p.id());return stockFailed||l==null?t("catalog.unavailable"):numbers.format(BigDecimal.valueOf(l.quantityMilli(),3))+" "+quantityUnit(p.unit(),l.quantityMilli());}
     private void crumb(String text,Runnable action){
         if(breadcrumbs.getComponentCount()>0)breadcrumbs.add(CatalogStyle.label("›",16,false));
         JButton b=new JButton(text);b.setBorderPainted(false);b.setContentAreaFilled(false);b.setForeground(CatalogStyle.MUTED);b.addActionListener(e->action.run());breadcrumbs.add(b);
@@ -118,34 +122,45 @@ public final class CatalogPanel extends JPanel {
         navigationTop.setVisible(true);navigationTop.add(refresh,BorderLayout.EAST);
         error.setVisible(true);errorFeedback.setVisible(!error.getText().isBlank());
         body.removeAll();breadcrumbs.removeAll();
-        if(selected!=null||variants){
+        if(selected!=null||variants||archive){
             JButton back=CatalogStyle.arrowButton(t("catalog.back"),false,true);back.setName("catalogBack");
-            back.addActionListener(e->{if(selected!=null&&family!=null)showFamily(family);else showFamilies();});
+            back.addActionListener(e->{if(selected!=null&&archive)showArchived();else if(selected!=null&&family!=null)showFamily(family);else showFamilies();});
             breadcrumbs.add(back);
         }
         crumb(t("catalog.products"),this::showFamilies);
-        if(variants||family!=null)crumb(groupName(family),()->showFamily(family));
-        Product p=items.stream().filter(i->i.id().equals(selected)).findFirst().orElse(null);
+        if(archive)crumb(t("catalog.archived"),this::showArchived);
+        else if(variants||family!=null)crumb(groupName(family),()->showFamily(family));
+        Product p=find(selected);
         if(p!=null){crumb(p.name(),()->{});renderDetails(p);}else renderBrowse();
         revalidate();repaint();
     }
-    public void showFamilies(){if(saving)return;++historySequence;refresh.setEnabled(true);selected=null;family=null;variants=false;render();}
-    public void showFamily(UUID id){if(saving)return;++historySequence;refresh.setEnabled(true);selected=null;family=id;variants=true;render();}
-    public void showProduct(UUID id){if(saving)return;++historySequence;refresh.setEnabled(true);Product p=items.stream().filter(i->i.id().equals(id)).findFirst().orElseThrow();selected=id;family=p.familyId();render();}
+    public void showFamilies(){if(saving)return;++historySequence;refresh.setEnabled(true);selected=null;family=null;variants=false;archive=false;clearNotice();render();}
+    void showArchived(){if(saving)return;++historySequence;refresh.setEnabled(true);selected=null;family=null;variants=false;archive=true;clearNotice();render();}
+    private void clearNotice(){if(!stockFailed)error.setText(" ");}
+    public void showFamily(UUID id){if(saving)return;++historySequence;refresh.setEnabled(true);selected=null;family=id;variants=true;archive=false;clearNotice();render();}
+    public void showProduct(UUID id){if(saving)return;++historySequence;refresh.setEnabled(true);Product p=find(id);if(p==null)throw new NoSuchElementException();selected=id;family=p.familyId();archive=archived.contains(p);clearNotice();render();}
     private void renderBrowse(){
+        if(archive){
+            JPanel head=CatalogStyle.panel(new BorderLayout(0,6));head.add(CatalogStyle.label(t("catalog.archived"),28,true),BorderLayout.NORTH);
+            JLabel hint=new JLabel(t("catalog.archivedHint"));hint.setForeground(CatalogStyle.MUTED);head.add(hint,BorderLayout.SOUTH);
+            body.add(head,BorderLayout.NORTH);renderResults();return;
+        }
         JPanel north=CatalogStyle.panel(new BorderLayout(0,14));JPanel title=CatalogStyle.panel(new BorderLayout());
         title.add(CatalogStyle.label(variants?groupName(family):t("catalog.products"),28,true),BorderLayout.WEST);
         JButton add=CatalogStyle.button(t(variants?"catalog.addVariant":"catalog.addProduct"),true);add.setName("addCatalogProduct");add.addActionListener(e->showForm(variants?family:null));JPanel actions=CatalogStyle.panel(new FlowLayout(FlowLayout.RIGHT,8,0));
         if(!variants){((BorderLayout)getLayout()).getLayoutComponent(BorderLayout.NORTH).setVisible(false);actions.add(refresh);}
         if(imports!=null&&!variants){JButton csv=CatalogStyle.button(t("csv.title"),false);csv.setName("openCsvImport");csv.addActionListener(e->showImport());actions.add(csv);}
         actions.add(add);title.add(actions,BorderLayout.EAST);north.add(title,BorderLayout.NORTH);
-        if(!variants){JPanel tools=CatalogStyle.panel(new BorderLayout(12,0));search.setPreferredSize(new Dimension(200,38));tools.add(search,BorderLayout.CENTER);tools.add(category,BorderLayout.EAST);north.add(tools,BorderLayout.SOUTH);}
+        if(!variants){JPanel tools=CatalogStyle.panel(new BorderLayout(12,0));search.setPreferredSize(new Dimension(200,38));tools.add(search,BorderLayout.CENTER);JPanel narrow=CatalogStyle.panel(new BorderLayout(12,0));narrow.add(category,BorderLayout.CENTER);
+            if(!archived.isEmpty()){JButton old=CatalogStyle.button(t("catalog.archived")+" ("+archived.size()+")",false);old.setName("openArchived");old.addActionListener(e->showArchived());narrow.add(old,BorderLayout.EAST);}
+            tools.add(narrow,BorderLayout.EAST);north.add(tools,BorderLayout.SOUTH);}
         body.add(north,BorderLayout.NORTH);renderResults();
     }
     private void renderResults(){
         if(!SwingUtilities.isEventDispatchThread()||selected!=null||saving)return;
         Component old=((BorderLayout)body.getLayout()).getLayoutComponent(BorderLayout.CENTER);if(old!=null)body.remove(old);
-        if(!variants&&filter.isBlank()&&category.getSelectedIndex()==0){
+        if(archive)body.add(productList(archived),BorderLayout.CENTER);
+        else if(!variants&&filter.isBlank()&&category.getSelectedIndex()==0){
             JPanel overview=CatalogStyle.panel(new BorderLayout(0,12));
             if(!groups.isEmpty()){
                 JPanel cards=CatalogStyle.panel(new GridLayout(0,2,12,12));
@@ -231,7 +246,12 @@ public final class CatalogPanel extends JPanel {
         JLabel buyingValue=new JLabel(p.costPrice()==null?t("catalog.unknown"):numbers.format(p.costPrice())+" FCFA / "+unit(p.unit()));buyingValue.setVisible(false);buying.addActionListener(e->buyingValue.setVisible(buying.isSelected()));d.gridy++;text.add(buying,d);d.gridy++;text.add(buyingValue,d);
         d.gridy++;JButton movements=CatalogStyle.button(t("catalog.movements"),false);movements.setName("openProductMovements");movements.addActionListener(e->showHistory(p));
         JButton edit=CatalogStyle.button(t("catalog.edit"),true);edit.setName("editProduct");edit.addActionListener(e->showEditForm(p));
-        JPanel actions=CatalogStyle.panel(new GridLayout(1,2,12,0));actions.add(edit);actions.add(movements);text.add(actions,d);
+        JPanel actions=CatalogStyle.panel(new GridLayout(1,2,12,0));
+        boolean off=archived.contains(p);
+        JButton shelf=CatalogStyle.button(t(off?"catalog.restore":"catalog.archive"),off);shelf.setName(off?"restoreProduct":"archiveProduct");
+        shelf.addActionListener(e->setArchived(p,!off));
+        actions.add(off?shelf:edit);actions.add(movements);text.add(actions,d);
+        if(!off){d.gridy++;text.add(shelf,d);}
         text.setMinimumSize(new Dimension(0,0));layout.add(text);
         JPanel wrapper=new WidthPanel();wrapper.add(layout,BorderLayout.NORTH);JScrollPane scroll=new JScrollPane(wrapper);scroll.setBorder(null);scroll.getViewport().setBackground(CatalogStyle.PAPER);scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);body.add(scroll,BorderLayout.CENTER);
     }
@@ -285,6 +305,31 @@ public final class CatalogPanel extends JPanel {
         VariantForm form=new VariantForm(products,families,shop,messages,groups,items,familyId,
                 ()->{refresh.setEnabled(true);render();},p->{family=p.familyId();selected=p.id();reload();},pending->saving=pending);
         body.add(form,BorderLayout.CENTER);body.revalidate();body.repaint();
+    }
+    /** Archiving deletes nothing and can be undone from the archived list, so it asks no question first. */
+    private void setArchived(Product p,boolean off){
+        if(saving)return;
+        saving=true;refresh.setEnabled(false);
+        for(String name:List.of("archiveProduct","restoreProduct","editProduct","openProductMovements"))setEnabled(body,name,false);
+        for(Component crumb:breadcrumbs.getComponents())crumb.setEnabled(false);
+        new SwingWorker<Void,Void>(){
+            protected Void doInBackground()throws Exception{if(off)products.archive(shop,p.id());else products.restore(shop,p.id());return null;}
+            protected void done(){
+                saving=false;
+                try{
+                    get();done=java.text.MessageFormat.format(t(off?"catalog.archiveDone":"catalog.restoreDone"),p.name());
+                    if(off)selected=null;archive=false;variants=off&&family!=null;reload();
+                }catch(Exception ex){
+                    refresh.setEnabled(true);render();errorFeedback.setTone(FeedbackStrip.Tone.ERROR);
+                    error.setText(ex.getCause() instanceof ProductHasStockException stocked
+                            ?java.text.MessageFormat.format(t("error.productHasStock"),numbers.format(BigDecimal.valueOf(stocked.quantityMilli(),3))+" "+quantityUnit(p.unit(),stocked.quantityMilli()))
+                            :t("error.saveProduct"));
+                }
+            }
+        }.execute();
+    }
+    private static void setEnabled(Container root,String name,boolean enabled){
+        for(Component child:root.getComponents()){if(name.equals(child.getName()))child.setEnabled(enabled);if(child instanceof Container c)setEnabled(c,name,enabled);}
     }
     private void showEditForm(Product p){
         if(saving)return;

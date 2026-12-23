@@ -20,5 +20,15 @@ public interface ProductRepository {
     default Product update(Product edited) throws SQLException {
         throw new UnsupportedOperationException("This repository cannot edit products");
     }
+    /** The products on sale. Archived ones are only in {@link #findArchived}. */
     List<Product> findByShop(UUID shopId) throws SQLException;
+    default List<Product> findArchived(UUID shopId) throws SQLException { return List.of(); }
+    /**
+     * Takes a product off sale, or puts it back. Repeating it changes nothing more.
+     *
+     * @throws ProductHasStockException when archiving a product whose stock is not zero
+     */
+    default void setArchived(UUID shopId, UUID productId, boolean archived) throws SQLException {
+        throw new UnsupportedOperationException("This repository cannot archive products");
+    }
 }

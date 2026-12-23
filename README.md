@@ -133,8 +133,9 @@ specification inserts succeed or roll back together.
 
 The demo is a local developer tool and prints buying prices. Those prices must
 not be included in future customer-facing API/WhatsApp responses.
-A saved product can be corrected from its page in Products, except for its unit.
-Shop registration/authentication, tax fields, product archiving, remaining UI forms
+A saved product can be corrected from its page in Products, except for its unit,
+and archived when its stock is zero.
+Shop registration/authentication, tax fields, remaining UI forms
 and cloud sync are future work. Cash sales and full cash-sale voids exist in core.
 Shop-scoped queries are data filtering, not an authorization system. The service
 validates input and the JDBC repository uses parameterized SQL for values.

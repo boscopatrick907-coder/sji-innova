@@ -148,7 +148,7 @@ class BackupServiceTest {
         assertEquals(usb.toRealPath().resolve("cella-backup-2026-11-11-153000-" + backup.backupId().toString().substring(0, 8) + ".zip"),
                 backup.file(), "The time in Douala, then the start of the backup's ID");
         assertEquals(List.of(backup.file().getFileName().toString()), names(usb), "Only the finished backup is left");
-        assertEquals(9, backup.schemaVersion());
+        assertEquals(SqliteDatabase.SCHEMA_VERSION, backup.schemaVersion());
         assertEquals(2, backup.products());
         assertEquals(1, backup.sales());
         assertEquals(4, backup.stockMovements(), "Two deliveries, one sale, and the set-aside receipt's delivery");

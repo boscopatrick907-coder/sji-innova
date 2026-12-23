@@ -140,4 +140,28 @@ class CatalogPanelTest {
         assertEquals(600,edt(panel::loadedProducts).getFirst().unitPrice());
         assertEquals(600,products.list(shop).getFirst().unitPrice());
     }
+    @Test void productIsArchivedOnlyWithoutStockThenPutBackOnSale()throws Exception{
+        var db=new SqliteDatabase(directory.resolve("catalog.db"));db.initialize();
+        var products=new ProductService(new SqliteProductRepository(db));var families=new ProductFamilyService(new SqliteProductFamilyRepository(db),products);
+        var stock=new StockService(new SqliteStockRepository(db));var device=UUID.randomUUID();
+        var p=products.create(shop,"Savon",500);products.create(shop,"Huile",900);
+        stock.receive(UUID.randomUUID(),shop,p.id(),device,2000,"Livraison");
+        var panel=open(products,families,stock);
+        edt(()->{assertNull(named(panel,"openArchived"));panel.showProduct(p.id());click(panel,"archiveProduct");return null;});
+        await(()->edt(()->shows(panel,"Il reste 2 pièces en stock")));
+        assertTrue(products.listArchived(shop).isEmpty());
+        stock.adjust(UUID.randomUUID(),shop,p.id(),device,-2000,"Comptage");
+        edt(()->{assertTrue(named(panel,"archiveProduct").isEnabled());click(panel,"archiveProduct");return null;});
+        await(()->edt(()->named(panel,"openArchived")!=null));
+        edt(()->{assertTrue(shows(panel,"« Savon » est archivé"));assertEquals(1,panel.variantTable().getRowCount());
+            click(panel,"openArchived");assertEquals("Savon",panel.variantTable().getValueAt(0,0));assertEquals("0 pièces",panel.variantTable().getValueAt(0,2));
+            panel.showProduct(p.id());assertNull(named(panel,"editProduct"));click(panel,"catalogBack");assertEquals("Savon",panel.variantTable().getValueAt(0,0));
+            panel.showProduct(p.id());click(panel,"restoreProduct");return null;});
+        await(()->edt(()->named(panel,"editProduct")!=null));
+        edt(()->{panel.showFamilies();assertNull(named(panel,"openArchived"));assertEquals(2,panel.variantTable().getRowCount());return null;});
+    }
+    private static boolean shows(Component root,String text){
+        if(root instanceof JLabel l&&l.getText()!=null&&l.getText().contains(text))return true;
+        if(root instanceof Container c)for(var child:c.getComponents())if(shows(child,text))return true;return false;
+    }
 }

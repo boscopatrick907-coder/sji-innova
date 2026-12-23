@@ -310,11 +310,18 @@ public final class SqliteSaleRepository implements SaleRepository {
                         linkStmt.executeUpdate();
                     }
 
-                    try (PreparedStatement updateStmt = connection.prepareStatement(
-                            "UPDATE products SET current_stock_milli = ? WHERE shop_id = ? AND id = ?")) {
+                    // Goods are back on the shelf, so a product archived since the sale is on sale again.
+                    try (PreparedStatement updateStmt = connection.prepareStatement("""
+                            UPDATE products SET current_stock_milli = ?1,
+                                   version = version + (archived_at IS NOT NULL),
+                                   updated_at = CASE WHEN archived_at IS NULL THEN updated_at ELSE ?4 END,
+                                   archived_at = NULL
+                            WHERE shop_id = ?2 AND id = ?3
+                            """)) {
                         updateStmt.setLong(1, afterStock);
                         updateStmt.setString(2, sale.shopId().toString());
                         updateStmt.setString(3, item.productId().toString());
+                        updateStmt.setString(4, voidedAt.toString());
                         if (updateStmt.executeUpdate() != 1) {
                             throw new SQLException("Failed to update product stock during sale void");
                         }

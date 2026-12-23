@@ -416,6 +416,7 @@ class RestorePreparationTest {
                 "CREATE UNIQUE INDEX sale_items_sale_product_id ON sale_items(sale_id, id, product_id)",
                 "CREATE TRIGGER sale_items_no_update BEFORE UPDATE ON sale_items BEGIN SELECT RAISE(ABORT, 'Sale items are append-only'); END",
                 "CREATE TRIGGER sale_items_no_delete BEFORE DELETE ON sale_items BEGIN SELECT RAISE(ABORT, 'Sale items are append-only'); END",
+                "ALTER TABLE products DROP COLUMN archived_at",
                 "PRAGMA user_version = 8"));
         if (upgradeFails) sql.add("CREATE TABLE sale_items_v9 (in_the_way TEXT)");
         return ArchiveEdits.rewrite(backup, directory.resolve("older-" + upgradeFails + ".zip"), entries -> {

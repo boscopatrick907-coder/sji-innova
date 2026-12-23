@@ -2,6 +2,7 @@ package cm.sji.innova.core.persistence;
 
 import cm.sji.innova.core.product.Product;
 import cm.sji.innova.core.product.ProductChangedException;
+import cm.sji.innova.core.product.ProductHasStockException;
 import cm.sji.innova.core.product.ProductRepository;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -83,8 +84,10 @@ public final class SqliteProductRepository implements ProductRepository {
             // Take the write lock before reading, so two windows cannot both edit the same version.
             transaction.execute("BEGIN IMMEDIATE");
             try {
-                Product stored = find(connection, edited.shopId(), edited.id()).stream().findFirst()
+                Product stored = find(connection, edited.shopId(), edited.id(), null).stream().findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Product not found in this shop"));
+                // Archived in another window since it was opened here.
+                if (find(connection, edited.shopId(), edited.id(), false).isEmpty()) throw new ProductChangedException();
                 if (!stored.unit().equals(edited.unit())) {
                     throw new IllegalArgumentException("The unit of a saved product cannot change");
                 }
@@ -93,7 +96,7 @@ public final class SqliteProductRepository implements ProductRepository {
                 if (!sameDetails(stored, edited)) {
                     if (stored.version() != edited.version()) throw new ProductChangedException();
                     write(connection, edited, Math.addExact(stored.version(), 1));
-                    result = find(connection, edited.shopId(), edited.id()).getFirst();
+                    result = find(connection, edited.shopId(), edited.id(), false).getFirst();
                 }
                 transaction.execute("COMMIT");
                 return result;
@@ -154,18 +157,69 @@ public final class SqliteProductRepository implements ProductRepository {
 
     @Override
     public List<Product> findByShop(UUID shopId) throws SQLException {
-        try (var connection = database.open()) { return find(connection, shopId, null); }
+        try (var connection = database.open()) { return find(connection, shopId, null, false); }
     }
 
-    /** The shop's products, or only one of them when {@code productId} is given. */
-    private static List<Product> find(Connection connection, UUID shopId, UUID productId) throws SQLException {
+    @Override
+    public List<Product> findArchived(UUID shopId) throws SQLException {
+        try (var connection = database.open()) { return find(connection, shopId, null, true); }
+    }
+
+    @Override
+    public void setArchived(UUID shopId, UUID productId, boolean archived) throws SQLException {
+        try (var connection = database.open(); var transaction = connection.createStatement()) {
+            // Take the write lock before reading the stock, so a delivery cannot arrive in between.
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                long stock;
+                boolean already;
+                try (var statement = connection.prepareStatement(
+                        "SELECT current_stock_milli, archived_at IS NOT NULL FROM products WHERE shop_id = ? AND id = ?")) {
+                    statement.setString(1, shopId.toString());
+                    statement.setString(2, productId.toString());
+                    try (var row = statement.executeQuery()) {
+                        if (!row.next()) throw new IllegalArgumentException("Product not found in this shop");
+                        stock = row.getLong(1);
+                        already = row.getBoolean(2);
+                    }
+                }
+                if (already != archived) {
+                    if (archived && stock != 0) throw new ProductHasStockException(stock);
+                    String now = Instant.now().toString();
+                    try (var statement = connection.prepareStatement("""
+                            UPDATE products SET archived_at = ?, version = version + 1, updated_at = ?
+                            WHERE shop_id = ? AND id = ?
+                            """)) {
+                        statement.setString(1, archived ? now : null);
+                        statement.setString(2, now);
+                        statement.setString(3, shopId.toString());
+                        statement.setString(4, productId.toString());
+                        statement.executeUpdate();
+                    }
+                }
+                transaction.execute("COMMIT");
+            } catch (SQLException | RuntimeException failure) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollbackFailure) { failure.addSuppressed(rollbackFailure); }
+                throw failure;
+            }
+        }
+    }
+
+    /** The shop's products, or only {@code productId}; {@code archived} picks one kind, and null takes both. */
+    private static List<Product> find(Connection connection, UUID shopId, UUID productId, Boolean archived)
+            throws SQLException {
         try (var statement = connection.prepareStatement("""
                 SELECT p.*, s.name AS specification_name, s.value AS specification_value
                 FROM products p LEFT JOIN product_specifications s ON s.product_id = p.id
-                WHERE p.shop_id = ?1 AND (?2 IS NULL OR p.id = ?2) ORDER BY p.name, p.id, s.name
+                WHERE p.shop_id = ?1 AND (?2 IS NULL OR p.id = ?2)
+                  AND (?3 IS NULL OR (p.archived_at IS NOT NULL) = ?3)
+                ORDER BY p.name, p.id, s.name
                 """)) {
             statement.setString(1, shopId.toString());
             statement.setString(2, productId == null ? null : productId.toString());
+            if (archived == null) statement.setNull(3, Types.INTEGER);
+            else statement.setInt(3, archived ? 1 : 0);
             try (var result = statement.executeQuery()) {
                 List<Product> products = new ArrayList<>();
                 Map<UUID, Map<String, String>> specifications = new HashMap<>();

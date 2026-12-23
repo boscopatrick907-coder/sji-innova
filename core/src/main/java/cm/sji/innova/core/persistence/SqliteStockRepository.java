@@ -58,6 +58,18 @@ public final class SqliteStockRepository implements StockRepository {
         }
     }
 
+    /** An archived product takes no new stock; its earlier movements can still be read and retried. */
+    private static void requireOnSale(Connection connection, UUID shopId, UUID productId) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT 1 FROM products WHERE shop_id = ? AND id = ? AND archived_at IS NULL")) {
+            statement.setString(1, shopId.toString());
+            statement.setString(2, productId.toString());
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) throw new IllegalArgumentException("Product is archived");
+            }
+        }
+    }
+
     private static StockMovement movement(ResultSet row) throws SQLException {
         return new StockMovement(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("shop_id")),
                 UUID.fromString(row.getString("product_id")), UUID.fromString(row.getString("device_id")),
@@ -82,6 +94,7 @@ public final class SqliteStockRepository implements StockRepository {
                     }
                 }
             }
+            requireOnSale(connection, request.shopId(), request.productId());
             checkUnit(before.unit(), request.quantityMilli());
             long after = Math.addExact(before.quantityMilli(), request.quantityMilli());
             // Manual local receipts/adjustments cannot create negative stock.
@@ -120,7 +133,7 @@ public final class SqliteStockRepository implements StockRepository {
     @Override
     public List<StockLevel> list(UUID shopId) throws SQLException {
         try (var connection = database.open(); var statement = connection.prepareStatement(
-                "SELECT * FROM products WHERE shop_id = ? ORDER BY name, id")) {
+                "SELECT * FROM products WHERE shop_id = ? AND archived_at IS NULL ORDER BY name, id")) {
             statement.setString(1, shopId.toString());
             try (var rows = statement.executeQuery()) {
                 List<StockLevel> levels = new ArrayList<>();
@@ -153,6 +166,7 @@ public final class SqliteStockRepository implements StockRepository {
         if (minimumMilli < 0) throw new IllegalArgumentException("Minimum stock must not be negative");
         return write(connection -> {
             StockLevel before = current(connection, shopId, productId);
+            requireOnSale(connection, shopId, productId);
             checkUnit(before.unit(), minimumMilli);
             if (before.minimumMilli() != minimumMilli) {
                 try (var statement = connection.prepareStatement("SELECT version FROM products WHERE id = ?")) {

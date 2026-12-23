@@ -26,7 +26,18 @@ The unit is locked because stock and sales are counted in it; the shop reference
 and stock never change there. Saved sales, open baskets and unfinished sales keep
 the price they were made with. Each save checks the product version, so an edit
 from an outdated screen is refused and the newer details stay. Edits are not yet
-written to an audit log, because Cella has no users. Archiving is not implemented.
+written to an audit log, because Cella has no users.
+
+Archive takes a product off sale without deleting anything. It is refused unless the
+stock is exactly zero, and the database enforces the same rule (schema 10,
+`products.archived_at`). An archived product leaves Products, Stock, Sales and the
+low-stock list, and cannot be sold, received or edited; its receipts, movements and
+photo stay. Archived products, on the Products page, lists them and puts them back on
+sale. Cancelling an old sale returns the goods, so it also puts the product back on
+sale. CSV import still reports an archived product as a possible duplicate. If an
+unfinished receipt or correction names a product that was archived meanwhile, Stock
+asks to set the file aside; putting the product back on sale first allows the retry.
+A Cella older than schema 10 refuses to open an upgraded shop or its backups.
 
 The details screen shows actual shop stock (including bags), a placeholder image,
 characteristics and optional buying price. Stock query errors are distinguishable
