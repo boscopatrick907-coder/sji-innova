@@ -11,5 +11,14 @@ public interface ProductRepository {
         insert(product);
         return product;
     }
+    /**
+     * Saves edited details over the version they were read from ({@code edited.version()}) and returns the
+     * stored product. The unit, reference, creation time and stock never change here.
+     *
+     * @throws ProductChangedException if the stored product has moved on since; nothing is saved
+     */
+    default Product update(Product edited) throws SQLException {
+        throw new UnsupportedOperationException("This repository cannot edit products");
+    }
     List<Product> findByShop(UUID shopId) throws SQLException;
 }

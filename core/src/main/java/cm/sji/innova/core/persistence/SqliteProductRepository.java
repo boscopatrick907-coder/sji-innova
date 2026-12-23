@@ -1,7 +1,9 @@
 package cm.sji.innova.core.persistence;
 
 import cm.sji.innova.core.product.Product;
+import cm.sji.innova.core.product.ProductChangedException;
 import cm.sji.innova.core.product.ProductRepository;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
@@ -9,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 public final class SqliteProductRepository implements ProductRepository {
@@ -59,15 +62,7 @@ public final class SqliteProductRepository implements ProductRepository {
                     statement.setString(13, "P-" + String.format(java.util.Locale.ROOT, "%04d", next));
                     statement.executeUpdate();
                 }
-                try (var statement = connection.prepareStatement(
-                        "INSERT INTO product_specifications (product_id, name, value) VALUES (?, ?, ?)")) {
-                    for (var entry : product.specifications().entrySet()) {
-                        statement.setString(1, product.id().toString());
-                        statement.setString(2, entry.getKey());
-                        statement.setString(3, entry.getValue());
-                        statement.executeUpdate();
-                    }
-                }
+                insertSpecifications(connection, product);
                 Product saved = new Product(product.id(), product.shopId(), product.name(), product.unitPrice(),
                         product.createdAt(), product.updatedAt(), product.version(), product.modelReference(),
                         product.costPrice(), product.category(), product.unit(), product.specifications(),
@@ -83,13 +78,94 @@ public final class SqliteProductRepository implements ProductRepository {
     }
 
     @Override
+    public Product update(Product edited) throws SQLException {
+        try (var connection = database.open(); var transaction = connection.createStatement()) {
+            // Take the write lock before reading, so two windows cannot both edit the same version.
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                Product stored = find(connection, edited.shopId(), edited.id()).stream().findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Product not found in this shop"));
+                if (!stored.unit().equals(edited.unit())) {
+                    throw new IllegalArgumentException("The unit of a saved product cannot change");
+                }
+                Product result = stored;
+                // Same details already stored: nothing to do, including when a lost answer is sent again.
+                if (!sameDetails(stored, edited)) {
+                    if (stored.version() != edited.version()) throw new ProductChangedException();
+                    write(connection, edited, Math.addExact(stored.version(), 1));
+                    result = find(connection, edited.shopId(), edited.id()).getFirst();
+                }
+                transaction.execute("COMMIT");
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollbackFailure) { failure.addSuppressed(rollbackFailure); }
+                throw failure;
+            }
+        }
+    }
+
+    private static boolean sameDetails(Product a, Product b) {
+        return a.name().equals(b.name()) && a.unitPrice() == b.unitPrice()
+                && Objects.equals(a.modelReference(), b.modelReference())
+                && Objects.equals(a.costPrice(), b.costPrice())
+                && Objects.equals(a.category(), b.category())
+                && Objects.equals(a.familyId(), b.familyId())
+                && a.specifications().equals(b.specifications());
+    }
+
+    private static void write(Connection connection, Product edited, long version) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE products SET name = ?, unit_price = ?, model_reference = ?, cost_price = ?, category = ?,
+                                    family_id = ?, version = ?, updated_at = ?
+                WHERE shop_id = ? AND id = ?
+                """)) {
+            statement.setString(1, edited.name());
+            statement.setLong(2, edited.unitPrice());
+            statement.setString(3, edited.modelReference());
+            if (edited.costPrice() == null) statement.setNull(4, Types.BIGINT);
+            else statement.setLong(4, edited.costPrice());
+            statement.setString(5, edited.category());
+            statement.setString(6, edited.familyId() == null ? null : edited.familyId().toString());
+            statement.setLong(7, version);
+            statement.setString(8, edited.updatedAt().toString());
+            statement.setString(9, edited.shopId().toString());
+            statement.setString(10, edited.id().toString());
+            if (statement.executeUpdate() != 1) throw new SQLException("Product disappeared during edit");
+        }
+        try (var statement = connection.prepareStatement("DELETE FROM product_specifications WHERE product_id = ?")) {
+            statement.setString(1, edited.id().toString());
+            statement.executeUpdate();
+        }
+        insertSpecifications(connection, edited);
+    }
+
+    private static void insertSpecifications(Connection connection, Product product) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "INSERT INTO product_specifications (product_id, name, value) VALUES (?, ?, ?)")) {
+            for (var entry : product.specifications().entrySet()) {
+                statement.setString(1, product.id().toString());
+                statement.setString(2, entry.getKey());
+                statement.setString(3, entry.getValue());
+                statement.executeUpdate();
+            }
+        }
+    }
+
+    @Override
     public List<Product> findByShop(UUID shopId) throws SQLException {
-        try (var connection = database.open(); var statement = connection.prepareStatement("""
+        try (var connection = database.open()) { return find(connection, shopId, null); }
+    }
+
+    /** The shop's products, or only one of them when {@code productId} is given. */
+    private static List<Product> find(Connection connection, UUID shopId, UUID productId) throws SQLException {
+        try (var statement = connection.prepareStatement("""
                 SELECT p.*, s.name AS specification_name, s.value AS specification_value
                 FROM products p LEFT JOIN product_specifications s ON s.product_id = p.id
-                WHERE p.shop_id = ? ORDER BY p.name, p.id, s.name
+                WHERE p.shop_id = ?1 AND (?2 IS NULL OR p.id = ?2) ORDER BY p.name, p.id, s.name
                 """)) {
             statement.setString(1, shopId.toString());
+            statement.setString(2, productId == null ? null : productId.toString());
             try (var result = statement.executeQuery()) {
                 List<Product> products = new ArrayList<>();
                 Map<UUID, Map<String, String>> specifications = new HashMap<>();

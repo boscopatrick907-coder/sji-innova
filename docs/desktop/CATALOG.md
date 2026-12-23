@@ -20,6 +20,14 @@ retains its ID for retry rather than creating another family. As documented for
 the catalog backend, uncertain post-commit create failures are not an idempotent
 import API: reconcile the catalog before repeating a request with unknown outcome.
 
+Edit product on the details screen opens the same form filled in: name, family,
+selling and buying price, category, supplier/model reference and characteristics.
+The unit is locked because stock and sales are counted in it; the shop reference
+and stock never change there. Saved sales, open baskets and unfinished sales keep
+the price they were made with. Each save checks the product version, so an edit
+from an outdated screen is refused and the newer details stay. Edits are not yet
+written to an audit log, because Cella has no users. Archiving is not implemented.
+
 The details screen shows actual shop stock (including bags), a placeholder image,
 characteristics and optional buying price. Stock query errors are distinguishable
 from a real zero. Movement history comes from StockService, loaded off the EDT.

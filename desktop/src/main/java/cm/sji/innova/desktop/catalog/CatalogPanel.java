@@ -229,7 +229,9 @@ public final class CatalogPanel extends JPanel {
         JPanel specs=CatalogStyle.panel(new GridLayout(0,2,18,18));p.specifications().forEach((key,val)->specs.add(value(key,val)));if(p.modelReference()!=null)specs.add(value(t("product.modelReference"),p.modelReference()));d.gridy++;text.add(specs,d);
         JToggleButton buying=new JToggleButton(t("catalog.buying"));buying.setHorizontalAlignment(SwingConstants.LEFT);buying.putClientProperty("FlatLaf.style","arc: 12");
         JLabel buyingValue=new JLabel(p.costPrice()==null?t("catalog.unknown"):numbers.format(p.costPrice())+" FCFA / "+unit(p.unit()));buyingValue.setVisible(false);buying.addActionListener(e->buyingValue.setVisible(buying.isSelected()));d.gridy++;text.add(buying,d);d.gridy++;text.add(buyingValue,d);
-        d.gridy++;JButton movements=CatalogStyle.button(t("catalog.movements"),false);movements.setName("openProductMovements");movements.addActionListener(e->showHistory(p));text.add(movements,d);
+        d.gridy++;JButton movements=CatalogStyle.button(t("catalog.movements"),false);movements.setName("openProductMovements");movements.addActionListener(e->showHistory(p));
+        JButton edit=CatalogStyle.button(t("catalog.edit"),true);edit.setName("editProduct");edit.addActionListener(e->showEditForm(p));
+        JPanel actions=CatalogStyle.panel(new GridLayout(1,2,12,0));actions.add(edit);actions.add(movements);text.add(actions,d);
         text.setMinimumSize(new Dimension(0,0));layout.add(text);
         JPanel wrapper=new WidthPanel();wrapper.add(layout,BorderLayout.NORTH);JScrollPane scroll=new JScrollPane(wrapper);scroll.setBorder(null);scroll.getViewport().setBackground(CatalogStyle.PAPER);scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);body.add(scroll,BorderLayout.CENTER);
     }
@@ -282,6 +284,15 @@ public final class CatalogPanel extends JPanel {
         for(Component crumb:breadcrumbs.getComponents())crumb.setEnabled(false);
         VariantForm form=new VariantForm(products,families,shop,messages,groups,items,familyId,
                 ()->{refresh.setEnabled(true);render();},p->{family=p.familyId();selected=p.id();reload();},pending->saving=pending);
+        body.add(form,BorderLayout.CENTER);body.revalidate();body.repaint();
+    }
+    private void showEditForm(Product p){
+        if(saving)return;
+        ++historySequence;body.removeAll();refresh.setEnabled(false);
+        for(Component crumb:breadcrumbs.getComponents())crumb.setEnabled(false);
+        // Both ways out read the shop again, so a product changed in another window is shown as it is now.
+        VariantForm form=new VariantForm(products,families,shop,messages,groups,items,p.familyId(),p,
+                this::reload,saved->{family=saved.familyId();selected=saved.id();reload();},pending->saving=pending);
         body.add(form,BorderLayout.CENTER);body.revalidate();body.repaint();
     }
     private static final class WidthPanel extends JPanel implements Scrollable {
