@@ -330,6 +330,7 @@ class ProductImportStorageTest {
                     FOREIGN KEY(shop_id, product_id) REFERENCES products(shop_id, id) ON DELETE CASCADE
                 )
                 """);
+            stmt.execute("CREATE TABLE stock_movements (id TEXT PRIMARY KEY NOT NULL, shop_id TEXT NOT NULL, product_id TEXT NOT NULL)");
             stmt.execute("PRAGMA user_version = 7");
             stmt.execute("COMMIT");
             stmt.execute("PRAGMA foreign_keys = ON");

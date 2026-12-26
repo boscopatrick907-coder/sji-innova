@@ -6,6 +6,8 @@ import cm.sji.innova.core.persistence.SqliteSaleRepository;
 import cm.sji.innova.core.persistence.SqliteStockRepository;
 import cm.sji.innova.core.product.ProductService;
 import cm.sji.innova.core.sale.SaleService;
+import cm.sji.innova.core.staff.StaffMember;
+import cm.sji.innova.core.staff.StaffPermissions;
 import cm.sji.innova.core.stock.StockService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,5 +42,16 @@ public final class AppContextLoader {
                 new ProductService(catalog),
                 new StockService(new SqliteStockRepository(database)),
                 new SaleService(new SqliteSaleRepository(database), catalog));
+    }
+
+    /** The same shop with services limited to what this person may do, which write their name on new records. */
+    static AppContext signedIn(AppContext shop, StaffMember user) {
+        SqliteDatabase database = new SqliteDatabase(shop.location().databaseFile());
+        var catalog = StaffPermissions.products(new SqliteProductRepository(database), user);
+        return new AppContext(shop.location(), shop.shopId(), shop.deviceId(),
+                new ProductService(catalog),
+                new StockService(StaffPermissions.stock(new SqliteStockRepository(database, user.id()), user)),
+                new SaleService(StaffPermissions.sales(new SqliteSaleRepository(database, user.id()), user), catalog),
+                user);
     }
 }

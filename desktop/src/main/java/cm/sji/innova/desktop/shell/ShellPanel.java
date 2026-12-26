@@ -30,16 +30,17 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 /**
- * The content of the main Cella window. It shows one of three pages:
+ * The content of the main Cella window. It shows one of four pages:
  * <ol>
  *   <li><b>loading</b> while the database opens (in a background thread),</li>
  *   <li><b>error</b> with Retry and Exit if opening failed,</li>
+ *   <li><b>sign-in</b>: who is using Cella, asked every time the shop opens,</li>
  *   <li><b>main</b>: navigation on the left, the selected screen on the right.</li>
  * </ol>
  * All methods must be called on the Swing event thread.
  */
 public final class ShellPanel extends JPanel {
-    public enum Page { LOADING, ERROR, MAIN }
+    public enum Page { LOADING, ERROR, SIGN_IN, MAIN }
 
     private static final Logger LOG = Logger.getLogger(ShellPanel.class.getName());
 
@@ -68,6 +69,8 @@ public final class ShellPanel extends JPanel {
     private JLabel tagline;
     private JLabel localCaption;
     private boolean compactSidebar;
+    private boolean shortSidebar;
+    private JPanel sidebarFooter;
     private Page currentPage;
     private CompletionStage<Void> productsReady;
     private AppContext activeContext;
@@ -78,6 +81,12 @@ public final class ShellPanel extends JPanel {
     private final JPanel reminderSlot = new JPanel(new BorderLayout());
     private cm.sji.innova.desktop.settings.BackupReminder reminder;
     private CompletionStage<Void> reminderReady;
+
+    private final JPanel signInPage = new JPanel(new BorderLayout());
+    private final JPanel userSlot = CatalogStyle.panel(new BorderLayout(0, 6));
+    private AppContext openedShop;
+    private cm.sji.innova.core.staff.StaffDirectory staffDirectory;
+    private cm.sji.innova.desktop.staff.StaffPanel staffPanel;
 
     public ShellPanel(Messages messages, LocalAppData location, Callable<AppContext> loader, Runnable onExit) {
         super(new BorderLayout());
@@ -90,21 +99,47 @@ public final class ShellPanel extends JPanel {
         cards.add(buildLoadingPage(), Page.LOADING.name());
         retryButton = CatalogStyle.button(messages.get("shell.error.retry"),true);
         cards.add(buildErrorPage(), Page.ERROR.name());
+        cards.add(signInPage, Page.SIGN_IN.name());
         cards.add(buildMainPage(), Page.MAIN.name());
         add(cards, BorderLayout.CENTER);
         show(Page.LOADING);
     }
 
-    /** Opens the shop data in the background, then shows the main page or the error page. */
+    private record Opened(AppContext shop, java.util.List<cm.sji.innova.core.staff.StaffMember> people) { }
+
+    /** Opens the shop data in the background, then asks who is there, or shows the error page. */
     public void start() {
         show(Page.LOADING);
-        new SwingWorker<AppContext, Void>() {
-            @Override protected AppContext doInBackground() throws Exception {
-                return loader.call();           // runs OFF the event thread
+        openInBackground(loader);
+    }
+
+    /** Leaves the shop and asks for the next person. Refused while leaving would lose work. */
+    void signOut() {
+        if (salesPanel.hasOpenWork() || catalog.hasOpenWork() || stockPanel != null && stockPanel.hasOpenWork()
+                || staffPanel != null && staffPanel.hasOpenWork()) {
+            signOutNotice.setText(messages.get("staff.signOut.busy"));
+            signOutNotice.setVisible(true);
+            userSlot.revalidate();
+            return;
+        }
+        AppContext shop = openedShop;
+        show(Page.LOADING);
+        ((DefaultListModel<NavItem>) navigation.getModel()).clear();
+        screenArea.removeAll();         // nothing the last person saw stays behind the sign-in page
+        openInBackground(() -> shop);
+    }
+
+    private void openInBackground(Callable<AppContext> open) {
+        new SwingWorker<Opened, Void>() {
+            @Override protected Opened doInBackground() throws Exception {
+                AppContext shop = open.call();           // runs OFF the event thread
+                staffDirectory = new cm.sji.innova.core.persistence.SqliteStaffDirectory(
+                        new cm.sji.innova.core.persistence.SqliteDatabase(shop.location().databaseFile()));
+                return new Opened(shop, staffDirectory.list(shop.shopId()));
             }
             @Override protected void done() {   // runs ON the event thread
                 try {
-                    showMain(get());
+                    showSignIn(get());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     showError(interrupted);
@@ -115,15 +150,28 @@ public final class ShellPanel extends JPanel {
         }.execute();
     }
 
+    private void showSignIn(Opened opened) {
+        openedShop = opened.shop();
+        signInPage.removeAll();
+        signInPage.add(new cm.sji.innova.desktop.staff.SignInPanel(staffDirectory, opened.shop().shopId(), messages.bundle(),
+                opened.people(), member -> {
+                    signInPage.removeAll();
+                    showMain(AppContextLoader.signedIn(opened.shop(), member));
+                }), BorderLayout.CENTER);
+        show(Page.SIGN_IN);
+    }
+
     public void showMain(AppContext context) {
         screenArea.removeAll();
         activeContext = context;
         stockPanel = null;
         settingsPanel = null;
         settingsReady = null;
+        staffPanel = null;
+        showUser(context.user());
         reminderSlot.removeAll();    // OFF-03c4b: the backup reminder under the navigation, read in the background
         reminder = new cm.sji.innova.desktop.settings.BackupReminder(context.location(), messages, () -> selectScreen("settings"));
-        reminderSlot.add(reminder, BorderLayout.NORTH);
+        if (context.canManage()) reminderSlot.add(reminder, BorderLayout.NORTH);    // only the owner makes backups
         reminderReady = reminder.check();
         dashboard = new DashboardPanel(context, messages, this::selectScreen);
         screenArea.add(dashboard, "home");
@@ -139,8 +187,11 @@ public final class ShellPanel extends JPanel {
         model.addElement(new NavItem("products", messages.get("shell.nav.products")));
         model.addElement(new NavItem("stock", messages.get("shell.nav.stock")));
         model.addElement(new NavItem("sales", messages.get("shell.nav.sales")));
-        model.addElement(new NavItem("settings", messages.get("shell.nav.settings")));
-        navigation.setSelectedIndex(1);
+        if (context.user() != null && context.user().isOwner()) {
+            model.addElement(new NavItem("staff", messages.get("shell.nav.staff")));
+        }
+        if (context.canManage()) model.addElement(new NavItem("settings", messages.get("shell.nav.settings")));
+        selectScreen(context.canManage() ? "products" : "sales");
         statusLine.setText(" ");
         show(Page.MAIN);
         navigation.requestFocusInWindow();
@@ -231,6 +282,7 @@ public final class ShellPanel extends JPanel {
         navigation.addListSelectionListener(event -> {
             NavItem item = navigation.getSelectedValue();
             if (!event.getValueIsAdjusting() && item != null) {
+                signOutNotice.setVisible(false);
                 if ("home".equals(item.id())) {
                     dashboard.reload();
                 } else if ("stock".equals(item.id())) {
@@ -246,12 +298,19 @@ public final class ShellPanel extends JPanel {
                         stockPanel = new cm.sji.innova.desktop.stock.StockPanel(activeContext.stock(),
                                 activeContext.products(), activeContext.shopId(), activeContext.deviceId(),
                                 messages.bundle(), receiptStore, adjustmentStore);
+                        if (!activeContext.canManage()) stockPanel.receiveOnly();
                         screenArea.add(stockPanel, "stock");
                     } else stockPanel.loadProductsAndStock();
                 } else if ("products".equals(item.id()) && catalog != null && productsReady.toCompletableFuture().isDone()) {
                     catalog.refreshIfBrowsing();
                 } else if ("sales".equals(item.id())) {
                     salesPanel.reload();    // stock may have changed since this screen was last open
+                } else if ("staff".equals(item.id())) {
+                    if (staffPanel == null) {
+                        staffPanel = new cm.sji.innova.desktop.staff.StaffPanel(staffDirectory, activeContext.user(), messages.bundle());
+                        screenArea.add(staffPanel, "staff");
+                    }
+                    staffPanel.reload();
                 } else if ("settings".equals(item.id())) {
                     if (settingsPanel == null) {    // building it reads nothing
                         settingsPanel = new cm.sji.innova.desktop.settings.SettingsPanel(activeContext.location(),
@@ -290,7 +349,7 @@ public final class ShellPanel extends JPanel {
                 label.setBorder(BorderFactory.createEmptyBorder(11,12,11,8));
                 String id=((NavItem)value).id();
                 int section=switch(id){case "home"->-1;case "products"->0;case "stock"->1;default->2;};
-                label.setIcon("settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
+                label.setIcon("settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():"staff".equals(id)?new cm.sji.innova.desktop.staff.StaffIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
                 label.setToolTipText(value.toString());
                 return label;
             }
@@ -299,7 +358,7 @@ public final class ShellPanel extends JPanel {
                     java.awt.Graphics2D g=(java.awt.Graphics2D)graphics.create();
                     g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
                     g.setColor(new java.awt.Color(255,255,255,28));g.fillRoundRect(0,3,getWidth(),getHeight()-6,18,18);
-                    g.setColor(new java.awt.Color(0xD4E0B8));g.fillRoundRect(0,17,3,20,3,3);g.dispose();
+                    g.setColor(new java.awt.Color(0xD4E0B8));g.fillRoundRect(0,(getHeight()-20)/2,3,20,3,3);g.dispose();
                 }
                 super.paintComponent(graphics);
                 if(keyFocus){
@@ -311,10 +370,11 @@ public final class ShellPanel extends JPanel {
         });
         JPanel navHolder=new JPanel(new BorderLayout());navHolder.setOpaque(false);navHolder.add(navigation,BorderLayout.NORTH);sidebar.add(navHolder,BorderLayout.CENTER);
         reminderSlot.setOpaque(false);reminderSlot.setBorder(BorderFactory.createEmptyBorder(16,0,0,0));navHolder.add(reminderSlot,BorderLayout.CENTER);
-        JPanel footer=CatalogStyle.panel(new java.awt.GridLayout(0,1,0,7));
+        JPanel footer=CatalogStyle.panel(new java.awt.GridLayout(0,1,0,7));sidebarFooter=footer;
         localCaption=CatalogStyle.label(messages.get("shell.local"),13,false);localCaption.setForeground(new java.awt.Color(0xD6E4CE));
         JLabel offline=CatalogStyle.label(messages.get("shell.offline"),12,false);offline.setForeground(new java.awt.Color(0xBED1C3));
-        footer.add(localCaption);footer.add(offline);sidebar.add(footer,BorderLayout.SOUTH);
+        footer.add(localCaption);footer.add(offline);
+        JPanel bottom=CatalogStyle.panel(new BorderLayout(0,14));bottom.add(userSlot,BorderLayout.NORTH);bottom.add(footer,BorderLayout.SOUTH);sidebar.add(bottom,BorderLayout.SOUTH);
         statusLine.setText(" "); // Technical identities stay in the data folder.
         JPanel page = new JPanel(new BorderLayout());
         page.add(sidebar, BorderLayout.WEST);
@@ -325,16 +385,47 @@ public final class ShellPanel extends JPanel {
         page.add(content,BorderLayout.CENTER);
         return page;
     }
+    private final JTextArea signOutNotice = new JTextArea();
+
+    private void showUser(cm.sji.innova.core.staff.StaffMember user) {
+        userSlot.removeAll();
+        if (user == null) return;
+        JLabel name = CatalogStyle.label(user.name(), 14, true);
+        name.setName("signedInName");
+        name.setToolTipText(user.name());
+        name.setForeground(java.awt.Color.WHITE);
+        JButton leave = CatalogStyle.button(messages.get("staff.signOut"), false);
+        leave.setName("signOut");
+        leave.addActionListener(event -> signOut());
+        signOutNotice.setEditable(false);
+        signOutNotice.setFocusable(false);
+        signOutNotice.setOpaque(false);
+        signOutNotice.setLineWrap(true);
+        signOutNotice.setWrapStyleWord(true);
+        signOutNotice.setForeground(java.awt.Color.WHITE);
+        signOutNotice.setName("signOutNotice");
+        signOutNotice.setSize(140, 1);
+        signOutNotice.setVisible(false);
+        userSlot.add(name, BorderLayout.NORTH);
+        userSlot.add(leave, BorderLayout.CENTER);
+        userSlot.add(signOutNotice, BorderLayout.SOUTH);
+    }
+
     /** Keep labelled navigation at the small supported size; give the wider sidebar room on desktop. */
     @Override public void doLayout() {
         if (sidebar != null && getWidth() > 0) {
             boolean compact = getWidth() < 1100;
             int width = compact ? 168 : 216;
-            if (sidebar.getPreferredSize().width != width) {
+            // On a short window every entry and the backup reminder must still fit above the user's name.
+            boolean small = getHeight() < 700;
+            if (sidebar.getPreferredSize().width != width || shortSidebar != small) {
                 compactSidebar = compact;
-                ((BorderLayout)sidebar.getLayout()).setVgap(compact ? 24 : 32);
+                shortSidebar = small;
+                navigation.setFixedCellHeight(small ? 40 : 54);
+                sidebarFooter.setVisible(!small);
+                ((BorderLayout)sidebar.getLayout()).setVgap(small ? 12 : compact ? 24 : 32);
                 sidebar.setPreferredSize(new java.awt.Dimension(width, 0));
-                sidebar.setBorder(BorderFactory.createEmptyBorder(30,compact?10:16,24,compact?10:16));
+                sidebar.setBorder(BorderFactory.createEmptyBorder(small?18:30,compact?10:16,small?14:24,compact?10:16));
                 wordmark.setFont(new java.awt.Font(java.awt.Font.SERIF,java.awt.Font.BOLD,compact?32:36));
                 tagline.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF,java.awt.Font.PLAIN,compact?12:13));
                 navigation.repaint();

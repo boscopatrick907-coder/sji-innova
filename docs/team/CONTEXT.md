@@ -14,6 +14,11 @@ optional VAT, and Must/Should/Could scope. Do not resurrect older sync rules or
 claim open framework decisions are still undecided. Escalate unresolved conflicts
 to Patrick and Emmanuel rather than rewriting the plans yourself.
 
+> **Updated 26 December 2026.** Current assignments are only in [README.md](README.md). Since this snapshot was
+> written, these were merged: Stock, Sales, history, dashboard, backup and restore, product editing and
+> archiving, and owner/cashier [sign-in](../desktop/SIGN_IN.md). The database is at schema 11. Where the older
+> text below disagrees, the code and the linked pages are right.
+
 Snapshot updated with cash-sale retry and rounding corrections. Verify the branch
 and current main before relying on these additions. Available on this branch:
 
@@ -41,11 +46,12 @@ and current main before relying on these additions. Available on this branch:
   details are rejected. New line totals use exact HALF_UP whole-FCFA rounding,
   then sum lines; old sales remain unchanged. Read docs/backend/SALES.md before
   wiring checkout. No sales UI yet.
-- Authentication, printable receipts and sync are not implemented.
+- Printable receipts, customer credit, Mobile Money and sync are not implemented.
   Do not invent those as working features.
 
 ## Responsibilities
 
+Superseded by the team plan in [README.md](README.md); kept for history.
 Patrick: project coordination and integration. Emmanuel: database/backend and
 service contracts. Charles: desktop coordination, shell/navigation/shared UI.
 Willy: Stock screen. Patrick owns Products design/implementation; Charles owns Sales. Pascal: translations,
@@ -88,7 +94,7 @@ Call ProductService.create with the detailed overload, and ProductService.list
 for listing. Read actual signatures. Do not generate a replacement repository.
 Do not calculate/update stock, create custom identity or alter catalog versions
 in UI code. Future customer API/WhatsApp responses must exclude buying prices.
-This pilot has no login/authorization: do not call it secured or production ready.
+A PIN limits people inside Cella but does not encrypt the shop file: do not call it secured or production ready.
 
 ## Desktop behavior and validation
 

@@ -399,6 +399,7 @@ class ProductPhotoStorageTest {
                     unit_price INTEGER NOT NULL, subtotal INTEGER NOT NULL
                 )
                 """);
+            stmt.execute("CREATE TABLE stock_movements (id TEXT PRIMARY KEY NOT NULL, shop_id TEXT NOT NULL, product_id TEXT NOT NULL)");
             stmt.execute("PRAGMA user_version = 6");
             stmt.execute("COMMIT");
             stmt.execute("PRAGMA foreign_keys = ON");

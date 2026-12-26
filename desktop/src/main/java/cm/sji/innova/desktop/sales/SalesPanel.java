@@ -248,6 +248,12 @@ public final class SalesPanel extends JPanel {
         }.execute();
     }
 
+    /** A basket, a confirmation or a save would be lost by leaving. An uncertain sale is not: it is on disk. */
+    public boolean hasOpenWork() {
+        return state == PageState.CONFIRMING || state == PageState.SENDING
+                || state == PageState.EDITING && !basket.isEmpty();
+    }
+
     /** For tests: true while a background step is still running. */
     boolean isBusy() { return activeWorkers > 0 || history.isBusy(); }
 

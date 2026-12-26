@@ -1,8 +1,9 @@
 # Cella (SJI Innova)
 
 Offline-first inventory and sales software for Cameroonian shops. The desktop
-currently supports the family catalog, product entry, stock receipts and movement
-history, and offline cash checkout. Voids have a backend service; their cashier
+currently supports owner and cashier sign-in, the family catalog, product entry, stock receipts
+and movement history, and offline cash checkout. See [sign-in](docs/desktop/SIGN_IN.md) and
+[who does what now](docs/team/README.md). Voids have a backend service; their cashier
 screen remains to be integrated.
 See [the project master file](SJI_INNOVA_PROJECT.md) for current decisions
 and [the detailed v0.3 plan](SJI_INNOVA_PROJECT_v03.md) for the revised scope
@@ -135,7 +136,7 @@ The demo is a local developer tool and prints buying prices. Those prices must
 not be included in future customer-facing API/WhatsApp responses.
 A saved product can be corrected from its page in Products, except for its unit,
 and archived when its stock is zero.
-Shop registration/authentication, tax fields, remaining UI forms
+Shop registration, tax fields, remaining UI forms
 and cloud sync are future work. Cash sales and full cash-sale voids exist in core.
 Shop-scoped queries are data filtering, not an authorization system. The service
 validates input and the JDBC repository uses parameterized SQL for values.
@@ -143,12 +144,10 @@ Database files are ignored by Git; never commit a shop's live data.
 
 ## Desktop team handoff
 
-Charles, Willy and Pascal: start with [the team guide](docs/team/README.md).
-It contains AI prompts, local setup instructions, shared boundaries and individual
-assignments for Claude Code or Antigravity. The shell and Products screen are
-connected. Patrick owns Products design; [Willy builds Stock](docs/team/WILLY.md) and
-[Charles builds Sales and shared wiring](docs/team/CHARLES.md). Mockup references
-remain in `docs/design/`.
+Patrick, Charles, Willy and Jean Pascal: start with [the team plan](docs/team/README.md). It says who builds what, in
+which order, and gives the prompt for your AI tool. To prepare the presentation, read
+[the defense study guide](docs/defense/STUDY_GUIDE.md) and [the slides](docs/defense/Cella_presentation.pdf).
+Mockup references remain in `docs/design/`.
 
 ## Visual roadmap
 
@@ -215,9 +214,7 @@ receipt and browse signed movement history. Select the exact variant/reference,
 enter quantity and a delivery reason, then save. The panel uses existing services
 and refreshes the catalog stock when returning to Products. Bags/pieces are whole;
 kg/litres may have three decimal places. A failed uncertain receipt retains its
-original details for retry within the same session. Durable restart recovery,
-manual corrections and editable thresholds are Willy's next milestones; do not
-assume those controls are implemented. See docs/team/WILLY.md.
+original details for retry, also after a restart. Corrections and thresholds are for the owner.
 
 
 ## Import products and attach photos

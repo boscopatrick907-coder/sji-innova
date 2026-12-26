@@ -1,107 +1,100 @@
-# Desktop team: start here
+# Team plan: from logins to the defense
 
-This folder is a handoff for Charles (Claude Code), Willy (Antigravity), and
-Pascal (Antigravity). The same instructions work with either tool. Each person
-uses their own checkout and feature branch in the shared repository.
+Updated 26 December 2026. Four people, four tracks, one relay. This replaces all earlier assignments.
 
-## Give your AI its instructions
+| Person | Track | Brief | Defends |
+| --- | --- | --- | --- |
+| Patrick | Receipt printing, Windows installer, final demo | [PATRICK.md](PATRICK.md) | Architecture, choices, what comes next |
+| Charles (Takou) | Cancel a sale, then choose the payment method | [CHARLES.md](CHARLES.md) | How a sale is saved, crashes, cancellation |
+| Willy | Customers, credit and Mobile Money | [WILLY.md](WILLY.md) | Database, stock, debts, permissions |
+| Jean Pascal | Demo shop, Windows testing, receipt text | [PASCAL.md](PASCAL.md) | The problem, testing, runs the demo |
 
-Open the repository root in your tool, then paste the matching prompt.
+Everyone also reads [the defense study guide](../defense/STUDY_GUIDE.md). Emmanuel's files
+describe earlier work; Patrick decides whether to add a fifth track.
 
-**Charles**
+## How it works: shards and relay
 
-> Read docs/team/CONTEXT.md and docs/team/CHARLES.md, then follow my current assignment.
-> Inspect the actual repository before editing. Explain the steps
-> in simple language and implement only my assigned milestone. Show what you
-> tested and the remaining limitations. Do not push or merge without my request.
+A **shard** is one small piece of work: one branch, one pull request, one owner. A **relay handoff** is where a
+shard cannot start until another person's shard is merged. Everything else runs in parallel.
 
-**Willy**
-
-> Read docs/team/CONTEXT.md and docs/team/WILLY.md, then follow my current assignment.
-> Inspect the actual repository before editing. Explain the steps
-> in simple language and implement only my assigned milestone. Show what you
-> tested and the remaining limitations. Do not push or merge without my request.
-
-**Pascal**
-
-> Read docs/team/CONTEXT.md and docs/team/PASCAL.md, then follow my current assignment.
-> Inspect the actual repository before editing. Explain the steps
-> in simple language and implement only my assigned milestone. Show what you
-> tested and the remaining limitations. Do not push or merge without my request.
-
-The AI must actually read the files; mentioning their names alone supplies no
-context. If it cannot access the checkout, paste CONTEXT.md and your role file
-into the conversation. Never paste passwords or tokens.
-
-## Get the project on your computer
-
-Install Git and a JDK 21, such as Eclipse Temurin 21. Check `java -version` and
-`javac -version`: both must report 21. These are prerequisites, not installations
-performed by these Markdown files. SQLite and a global Maven install are not
-required. Maven downloads dependencies on the first build.
-
-For a first checkout:
-
-```sh
-git clone https://github.com/boscopatrick907-coder/sji-innova.git
-cd sji-innova
+```text
+            Leg 1 (start today)       Leg 2                       Leg 3                    Leg 4 (together)
+Charles     C1 cancel page ─────────► C2 cancel survives crash ─► C3 payment at checkout ─┐
+                  │                                                 ▲                      │
+                  └──────────────► (P3 needs C1)                    │                      ├─► freeze, test,
+Willy       W1 credit in core ──────► W2 customers page ──► W3 repayments ► W4 totals ─────┤   rehearse
+                  └─────────────────────────────────────────────────┘ (C3 needs W1)        │
+Patrick     P2 Windows installer ───► P1 receipt layout ──────────► P3 print button ───────┤
+                                      ▲ (P1 needs J3)                                      │
+J. Pascal   J1 products, J2 testing ► J3 receipt text ────────────► J4 owner and guide ────┘
 ```
 
-If you already have a checkout, preserve unfinished work before switching
-branches. With a clean working tree:
+| Handoff | Waits for | Why |
+| --- | --- | --- |
+| C3 | W1 merged | The checkout needs Willy's `Payment` type |
+| P3 | C1 and W1 merged | C1 changes the same page; W1 takes database version 12 before Patrick takes 13 |
+| P1 | J3 merged | Patrick draws the lines that `ReceiptText` returns |
+| W3 | W2 merged | Repayments live on the customer page |
+| W4 | C3 merged | Totals need real credit sales to check |
+| Leg 4 | C1–C3, W1–W4, P1–P3, J1–J4 | Only fixes after this |
+
+**When you finish a shard:** merge it, then tell the next person in the group chat: *"W1 is merged. C3 can start."*
+If a handoff is late by more than two days, tell Patrick. Do not build on someone's unmerged branch.
+
+**Fair for everyone:** each person makes their own commits from their own account and explains their own work. If
+J3 is not merged one week before the freeze, Patrick helps Jean Pascal finish it together, on one screen. Nobody does
+another person's shard in their name.
+
+## Time
+
+The defense date is not written down yet. Patrick fills it in here: **Defense: ____**. Then count back:
+
+- **Last 5 days:** no new code. Fixes, rehearsal and slides only.
+- **Week before that:** Leg 3.
+- **Everything earlier:** Legs 1 and 2.
+
+If time runs out, cut in this order: W4, C2's restart recovery, the installer (use the zip), Mobile Money. Never cut
+C1, W1–W3 or rehearsal. A smaller demo that works beats a larger one that fails.
+
+## Shared rules
+
+1. Start every shard from the latest `main` on a new branch. Never force-push, never work on `main`.
+2. **Database versions are reserved.** `main` is at 11. Willy takes **12** (credit). Patrick takes **13** (shop name).
+   Nobody else changes the database. If yours is ready first, wait or agree to swap.
+3. Files several people touch: `messages_fr.properties`, `messages_en.properties`, `ShellPanel.java`. Add your
+   lines in one block at the end, and pull `main` before you push.
+4. Money is whole FCFA (`long`). Quantities are thousandths (`long`). Never `double`.
+5. Sales, movements and payments are only added, never edited or deleted.
+6. Database work never runs on the Swing event thread. Use `SwingWorker`.
+7. Rules go in `core`, not only in a button. Extend `StaffPermissions` for each new action.
+8. A shard is done when `clean verify` passes, Windows and Linux checks are green, both languages are filled in,
+   and **you can explain it without your AI** (see your brief).
+
+## Start your AI tool
+
+Open the repository folder in your tool and paste this, changing the name and the shard:
+
+> Read docs/team/README.md, docs/team/CONTEXT.md and docs/team/CHARLES.md. We are doing shard C1 only.
+> Look at the real code before changing it. First explain your plan in simple words and wait for my OK.
+> Work in small steps with tests. At the end, show what you tested, what you did not, and quiz me with
+> 5 questions about the code. Do not push or merge until I ask.
+
+## Commands
+
+You need Git and JDK 21 (`java -version` and `javac -version` both show 21). In your existing folder:
 
 ```sh
+git status                          # unfinished work? commit it first
 git switch main
 git pull --ff-only origin main
+git switch -c sales/cancel-page     # the branch name in your brief
 ```
 
-If these handoff files are still on a documentation branch, wait for that pull
-request to merge before following the role's feature-branch instructions. Do not
-build a feature branch on top of unrelated unmerged documentation work.
-
-Follow README.md for build/run commands. On Windows PowerShell:
+Build and test, then run with a throw-away shop:
 
 ```powershell
 .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
-java -jar desktop/target/innova-desktop-0.1.0-SNAPSHOT.jar
+java -jar desktop/target/innova-desktop-0.1.0-SNAPSHOT.jar --data-dir ./data/test-shop
 ```
 
-On Linux/macOS use `./mvnw` instead. The README's `/workspace/.setup` paths belong
-only to the prepared cloud machine; do not copy them onto a friend's PC. Use
-normal GitHub sign-in when needed; do not put credentials in code or chat.
-
-## Current assignments — 7 November 2026
-
-| Person | Owns | Current brief |
-| --- | --- | --- |
-| Patrick | Products and shared desktop style | [Current style guide](../desktop/STYLE_GUIDE.md) |
-| Willy | Receipt restart recovery, then corrections and thresholds | [WILLY.md](WILLY.md) |
-| Charles | Read-only sales history and sale details | [CHARLES.md](CHARLES.md) |
-| Pascal | French/English resources and cross-screen QA | [PASCAL.md](PASCAL.md) |
-| Emmanuel | CSV and photo backends delivered; coordinate new work with Patrick | [Ordered backend briefs](EMMANUEL.md) |
-
-The current briefs above replace earlier assignments. Products, CSV/photo controls,
-Stock receipt/history and cash checkout are merged (shared UI updated through PR #36). Do not repeat
-those implementations. docs/design/ contains visual references; current Java code
-is the actual implementation.
-
-## Coordination and merge order
-
-1. Willy delivers durable receipt recovery using his approved injection contract.
-2. Charles delivers read-only sales history and details, preserving the basket.
-3. Willy adds stock corrections and thresholds in later small PRs after recovery.
-4. Patrick coordinates shared files, combined testing, backups and pilot preparation.
-   Review each PR before merging and test the combined application afterward.
-
-Historical review evidence remains under docs/reviews/. It describes older commits,
-not current assignments. Do not follow old correction checklists as new work
-without reproducing the issue on current main.
-
-## Share progress
-
-Report branch/commit, working behavior, tests, screenshots, blockers and next step.
-Separate automated/headless checks from actual Windows GUI tests. Follow README.md
-for Java 21 build/run commands and preserve user work before switching branches.
-
-Current UI work must follow [the shared desktop style guide](../desktop/STYLE_GUIDE.md).
-Willy and Charles each have one current named brief above; their functional milestones remain unchanged.
+On Linux or macOS use `./mvnw`. Never test on a real shop's folder.

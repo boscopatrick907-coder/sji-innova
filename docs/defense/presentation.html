@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Cella: presentation</title>
+<style>
+@page{size:13.333in 7.5in;margin:0}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#22392f;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+section{width:1280px;height:720px;padding:60px 72px;background:#f5f5ef;position:relative;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+section:last-child{break-after:auto}
+h1{font-size:44px;line-height:1.15;letter-spacing:-.02em;font-weight:700;max-width:1040px}
+p,li,td,th{font-size:23px;line-height:1.45}
+.sub{color:#56644f;margin-top:14px;max-width:940px}
+.no{position:absolute;right:72px;bottom:32px;font-size:16px;color:#64715f}
+.dark{background:linear-gradient(120deg,#357c60,#12372d);color:#fff}
+.dark .sub,.dark .no{color:#d8e7dc}
+.brand{font-family:"DejaVu Serif",Georgia,serif;font-size:132px;letter-spacing:-.03em;line-height:1}
+.fill{flex:1;display:flex;align-items:center;gap:56px;min-height:0}
+.shot{border-radius:12px;box-shadow:0 2px 5px #22392f22,0 14px 40px #22392f2e;display:block}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-size:19px;color:#28664e;padding:0 16px 12px 0;border-bottom:2px solid #28664e}
+td{padding:14px 16px 14px 0;border-bottom:1px solid #d3dace;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.y{color:#28664e;font-weight:700}.n{color:#8a4a35;font-weight:700}
+b{font-weight:700}
+ol.steps{list-style:none;padding:0;counter-reset:s;width:100%}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:52px 330px 1fr;padding:15px 0;border-bottom:1px solid #d3dace;align-items:baseline}
+ol.steps li:last-child{border:0}
+ol.steps li:before{content:counter(s);font-weight:700;color:#28664e;font-size:26px}
+ul{padding-left:26px}ul li{margin:0 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px 72px;width:100%}
+.cols h2{font-size:26px;margin-bottom:6px}
+.cols p{color:#45564a}
+</style></head><body>
+
+<section class="dark"><div class="fill" style="flex-direction:column;align-items:flex-start;justify-content:center;gap:22px">
+<div class="brand">cella.</div><p style="font-size:34px;line-height:1.3;max-width:800px">Shop management that keeps working when the internet and the power do not.</p>
+<p class="sub">Patrick · Charles · Willy · Jean Pascal<br>SJI Innova</p></div></section>
+
+<section><h1>A shop loses money when its records are on paper</h1>
+<div class="fill"><div class="cols">
+<div><h2>Stock is a guess</h2><p>The owner learns a product is finished when a customer asks for it.</p></div>
+<div><h2>Mistakes leave no trace</h2><p>A price or a quantity changes, and nobody can say when or by whom.</p></div>
+<div><h2>Debts are forgotten</h2><p>Credit is part of daily business, but it lives in a notebook.</p></div>
+<div><h2>The network goes down</h2><p>Software that needs the internet stops exactly when the shop is busy.</p></div>
+</div></div><div class="no">2</div></section>
+
+<section><h1>Cella runs on the shop’s own computer</h1><p class="sub">In French or English, in FCFA, with no internet connection.</p>
+<div class="fill" style="justify-content:center;padding-top:22px"><img class="shot" src="images/home.png" style="height:470px"></div><div class="no">3</div></section>
+
+<section><h1>What works today</h1>
+<div class="fill"><div class="cols">
+<div><h2>Products</h2><p>Families, photos, prices, import from a spreadsheet, archiving.</p></div>
+<div><h2>Stock</h2><p>Deliveries, corrections and low-stock alerts.</p></div>
+<div><h2>Cash sales</h2><p>Fast search, basket, receipt details and full history.</p></div>
+<div><h2>Owner and cashier logins</h2><p>Each person has a PIN. Sales record who made them.</p></div>
+<div><h2>Dashboard</h2><p>Money received, average sale, best products, what to reorder.</p></div>
+<div><h2>Backup and restore</h2><p>To a USB key, checked before anything is replaced.</p></div>
+</div></div><div class="no">4</div></section>
+
+<section><h1>Selling takes a search, a click and a confirmation</h1>
+<div class="fill" style="justify-content:center;padding-top:16px"><img class="shot" src="images/sales.png" style="height:520px"></div><div class="no">5</div></section>
+
+<section><h1>The cashier sells. The owner stays in control.</h1>
+<div class="fill"><img class="shot" src="images/signin.png" style="height:380px">
+<table><tr><th></th><th>Cashier</th><th>Owner</th></tr>
+<tr><td>Sell and receive deliveries</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+<tr><td>See buying prices</td><td class="n">No</td><td class="y">Yes</td></tr>
+<tr><td>Change products or correct stock</td><td class="n">No</td><td class="y">Yes</td></tr>
+<tr><td>Backups and staff</td><td class="n">No</td><td class="y">Yes</td></tr></table></div><div class="no">6</div></section>
+
+<section><h1>Screens ask, rules decide, one place saves</h1>
+<div class="fill"><svg viewBox="0 0 1136 400" width="1136" font-family="Inter,Arial" fill="#22392f">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#28664e"/></marker></defs>
+<rect x="0" y="40" width="300" height="250" rx="14" fill="#fff" stroke="#c9d3c5"/>
+<rect x="390" y="40" width="430" height="250" rx="14" fill="#e6eee4" stroke="#28664e"/>
+<rect x="910" y="40" width="226" height="250" rx="14" fill="#28664e"/>
+<g font-size="24" font-weight="700"><text x="26" y="86">desktop</text><text x="416" y="86">core</text><text x="936" y="86" fill="#fff">SQLite</text></g>
+<g font-size="20"><text x="26" y="134">Windows and buttons</text><text x="26" y="166">Swing + FlatLaf</text><text x="26" y="198">French and English</text>
+<text x="416" y="134">Services: the shop’s rules</text><text x="416" y="166">Permissions: who may do it</text><text x="416" y="198">Repositories: the only SQL</text>
+<text x="936" y="134" fill="#fff">One file in the</text><text x="936" y="162" fill="#fff">shop’s folder</text></g>
+<g stroke="#28664e" stroke-width="3" marker-end="url(#a)"><path d="M304 165H384"/><path d="M824 165H904"/></g>
+<text x="0" y="350" font-size="21">Java 21. The rules are tested without opening a window, and a future online version can reuse them.</text></svg></div><div class="no">7</div></section>
+
+<section><h1>A power cut never leaves a sale half saved</h1>
+<div class="fill"><ol class="steps">
+<li><b>Give it an identity</b><span>The sale gets a unique number before anything is sent.</span></li>
+<li><b>Write it down</b><span>The request goes to a small file on disk.</span></li>
+<li><b>Save all of it, or nothing</b><span>Sale, lines and stock change in one transaction.</span></li>
+<li><b>Remove the file</b><span>Only when the answer is certain.</span></li>
+<li><b>After a power cut</b><span>Cella finds the file and offers a retry. The same number means the sale cannot be counted twice.</span></li>
+</ol></div><div class="no">8</div></section>
+
+<section><h1>Records the owner can trust</h1>
+<div class="fill"><div class="cols">
+<div><h2>History cannot be rewritten</h2><p>The database refuses to edit or delete a sale or a stock movement. A correction is a new record.</p></div>
+<div><h2>Every new sale has a name</h2><p>Sales, deliveries and corrections keep the person who made them.</p></div>
+<div><h2>Money is exact</h2><p>Whole FCFA, and 1.5 kg is stored as 1500. No rounding errors that grow over time.</p></div>
+<div><h2>PINs are not readable</h2><p>Only a slow fingerprint is stored. Five wrong tries mean waiting.</p></div>
+</div></div><div class="no">9</div></section>
+
+<section><h1>How we built it, and how we check it</h1>
+<div class="fill"><ul style="max-width:1000px">
+<li><b>517 automatic tests</b> cover sales, stock, crashes, backups and permissions.</li>
+<li><b>Windows and Linux</b> builds must pass before a change joins the main version.</li>
+<li><b>AI coding agents</b> wrote much of the code. We chose the problem, the rules and the priorities, and we review and test the result.</li>
+<li><b>Still limited:</b> a PIN does not encrypt the shop’s file, and sales made after the last backup are lost if the disk fails.</li>
+</ul></div><div class="no">10</div></section>
+
+<section><h1>What comes next</h1>
+<div class="fill"><table><tr><th style="width:250px">When</th><th>What the shop gains</th></tr>
+<tr><td><b>In progress</b></td><td>Cancel a sale from the screen. Customer credit, repayments and Mobile Money references. Printed receipts and a Windows installer.</td></tr>
+<tr><td><b>Then</b></td><td>A pilot in a real shop. Automatic copies online when a connection exists.</td></tr>
+<tr><td><b>Later</b></td><td>The owner’s dashboard on a phone. A WhatsApp assistant that answers “Do you have it?” from real stock.</td></tr></table></div><div class="no">11</div></section>
+
+<section class="dark"><div class="fill" style="flex-direction:column;align-items:flex-start;justify-content:center;gap:26px">
+<h1 style="font-size:60px">Now with the Wi-Fi off.</h1><p style="font-size:28px;max-width:840px;line-height:1.45">Sign in as a cashier, sell two products, check the receipt, then see it all as the owner.</p>
+<p class="sub">Live demo, then your questions</p></div></section>
+</body></html>
