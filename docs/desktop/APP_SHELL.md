@@ -110,7 +110,7 @@ there, `FallbackMessages` (English) is used, so the window never shows a missing
 `shell.nav.sales`, `shell.nav.home`, `shell.nav.settings`, `shell.loading`,
 `shell.error.title`, `shell.error.dataFolder` (`{0}` = folder), `shell.error.retry`,
 `shell.error.exit`, `shell.devShop` (`{0}` = shop ID).
-The Products panel uses the product/action/unit keys listed in docs/team/PASCAL.md.
+The Products panel uses the product/action/unit keys in the shared message bundles.
 
 ## Products slot (for Willy)
 
