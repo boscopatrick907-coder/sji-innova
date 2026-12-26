@@ -144,7 +144,7 @@ Database files are ignored by Git; never commit a shop's live data.
 
 ## Desktop team handoff
 
-Patrick, Charles and Willy: start with [the team plan](docs/team/README.md). It says who builds what, in
+Patrick, Charles, Willy and Jean Pascal: start with [the team plan](docs/team/README.md). It says who builds what, in
 which order, and gives the prompt for your AI tool. To prepare the presentation, read
 [the defense study guide](docs/defense/STUDY_GUIDE.md) and [the slides](docs/defense/Cella_presentation.pdf).
 Mockup references remain in `docs/design/`.

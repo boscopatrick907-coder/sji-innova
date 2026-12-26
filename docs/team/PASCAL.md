@@ -1,73 +1,117 @@
-# Pascal — translations and desktop QA (Antigravity)
+# Jean Pascal: demo shop, real testing and the receipt text
 
-Read CONTEXT.md first. Start with a smaller, self-contained deliverable:
-French/English text bundles, followed by hands-on testing of the integrated UI.
-Do not build a second Products screen or change database code.
+Updated 26 December 2026. Welcome. Read [the team plan](README.md) first. This brief replaces your earlier one.
 
-## Start
+**Your track in one sentence:** you prepare the shop the jury will see, you are the person who proves Cella works on
+a real Windows PC, and you write one small piece of Java that every receipt uses.
 
-With a clean checkout on up-to-date main:
+You do not need to know the whole project. Each shard is small, and the first needs no programming.
 
-```sh
-git switch -c desktop/translations
+| Shard | What | Needs | Time to plan |
+| --- | --- | --- | --- |
+| J1 | Demo products | a browser or Excel | one evening |
+| J2 | Test Cella by hand on Windows | a Windows PC | one afternoon |
+| J3 | Receipt text (Java) | JDK 21 and an AI tool | two or three evenings |
+| J4 | One shop owner's opinion, and a one-page user guide in French | a phone, a notebook | one afternoon |
+
+Do them in this order. J1, J2 and J4 wait for nobody. **Patrick waits for J3.**
+
+**Use your own GitHub account**, so the work is recorded under your name. Ask Patrick for access today.
+
+## J1 — Demo products (your first pull request)
+
+Create `docs/defense/demo-products.csv` with **15 products** of a real neighbourhood shop. First line, exactly:
+
+```csv
+name,model_reference,category,unit,buying_price,selling_price
+Riz parfumé 25 kg,,Alimentation,bag,17000,19500
+Savon de ménage,,Entretien,piece,400,500
 ```
 
-## First pull request: language resources
+- `unit` is only `piece`, `bag`, `kg` or `litre`. Prices are whole FCFA, without spaces.
+- Use prices you have checked in a shop. Include at least 3 categories and all 4 units.
+- Easiest way: on GitHub, open `docs/defense`, *Add file* → *Create new file*, paste, then *Create a new branch
+  and start a pull request*.
 
-Create the two resource files at the paths in CONTEXT.md. Agree on keys with
-Charles and Willy before they code. Initial keys:
+Done when: the file imports in Cella (*Produits* → import button) with no error line.
 
-| Key | English | French |
-|---|---|---|
-| app.title | Cella | Cella |
-| nav.products | Products | Produits |
-| products.title | Products | Produits |
-| product.name | Name | Nom |
-| product.modelReference | Model / reference | Modèle / référence |
-| product.buyingPrice | Buying price (FCFA) | Prix d’achat (FCFA) |
-| product.sellingPrice | Selling price (FCFA) | Prix de vente (FCFA) |
-| product.category | Category | Catégorie |
-| product.unit | Unit | Unité |
-| product.specifications | Specifications | Caractéristiques |
-| specification.name | Characteristic | Caractéristique |
-| specification.value | Value | Valeur |
-| action.save | Save | Enregistrer |
-| action.refresh | Refresh | Actualiser |
-| action.retry | Retry | Réessayer |
-| action.addSpecification | Add characteristic | Ajouter une caractéristique |
-| action.removeSpecification | Remove characteristic | Retirer la caractéristique |
-| state.loading | Loading… | Chargement… |
-| state.saving | Saving… | Enregistrement… |
-| state.emptyProducts | No products yet | Aucun produit pour le moment |
-| state.saved | Product saved | Produit enregistré |
-| price.unknown | Unknown | Inconnu |
-| unit.piece | Piece | Pièce |
-| unit.kg | Kilogram | Kilogramme |
-| unit.litre | Litre | Litre |
-| error.requiredName | Enter a product name | Saisissez un nom de produit |
-| error.invalidPrice | Enter a nonnegative whole FCFA amount | Saisissez un montant entier positif ou nul en FCFA |
-| error.invalidSpecifications | Enter unique, nonblank names and values | Saisissez des noms uniques et des valeurs non vides |
-| error.loadProducts | Products could not be loaded | Impossible de charger les produits |
-| error.saveProduct | Product could not be saved | Impossible d’enregistrer le produit |
-| error.startup | Cella could not open its local data | Cella n’a pas pu ouvrir ses données locales |
+## J2 — Test Cella by hand on Windows
 
-Use UTF-8 Java resource bundles. Avoid runtime message-format placeholders unless
-agreed with the screen owners. Add a test that loads both bundles, compares their
-key sets and rejects blank values. Verify accented French labels render correctly
-when the actual UI is available. No entry-point changes are needed for this PR.
+Nobody has done this yet, so your results matter. Use a **test shop**, never a real one:
 
-## Second small task: record actual GUI checks
+```powershell
+java -jar desktop/target/innova-desktop-0.1.0-SNAPSHOT.jar --data-dir ./data/pascal-test
+```
 
-After Charles and Willy integrate, use a disposable data directory and record
-results in a new docs/qa/desktop-pilot.md file: commit, OS/JDK, steps, expected
-result, observed result, pass/fail/unrun. Do not pre-fill checks as passed.
+Create `docs/defense/windows-test.md` with this table. Write what you **really** saw. A failure you find is a success for
+the team. Leave "not done" where you did not test.
 
-Check French and English; keyboard navigation; long names and accented text;
-empty product list; buying price blank versus zero; invalid/overflow prices;
-duplicate specification names; double-click Save; and persistence after restart.
-For failure behavior, coordinate a safe simulated failure with the developers;
-never corrupt or delete someone's working database to create an error.
+| # | Do this | Expected | What I saw |
+| --- | --- | --- | --- |
+| 1 | First start: create the owner | A recovery code is shown once | |
+| 2 | Import your J1 file | 15 products appear | |
+| 3 | Receive 10 of one product | Stock shows 10 | |
+| 4 | Sell 2 | Stock shows 8, and the sale is in the history | |
+| 5 | Close Cella, open it again | It asks for a PIN, and stock is still 8 | |
+| 6 | Add a cashier, switch to them | No *Paramètres*, no buying price | |
+| 7 | Type a wrong PIN 5 times | It makes you wait | |
+| 8 | Make a backup (owner) | "Sauvegarde" succeeds, and the file exists | |
+| 9 | Turn Wi-Fi off and sell | The sale works | |
+| 10 | Make the window small | Nothing important is hidden | |
 
-Report screenshots and reproducible bugs to Patrick/Charles. Begin code fixes in
-a new small branch only when assigned. Later tasks can include customer forms or
-receipt layout once their contracts exist; do not start those in this first PR.
+Add your Windows version, screen size and a screenshot of any problem. Send problems to the group chat.
+**Do it again** when Charles finishes C1, Willy finishes W3, and on the final version.
+
+## J3 — Receipt text (your Java code)
+
+**Goal:** one class that turns a saved sale into lines of text. Patrick then draws those lines on paper.
+
+- Branch `receipts/text`. New file
+  `desktop/src/main/java/cm/sji/innova/desktop/receipt/ReceiptText.java`, and a test beside the other desktop tests.
+- One method: `static List<String> lines(SaleState state, String shopName, int width)`.
+- Every line is at most `width` characters (42 for till paper):
+
+```text
+              Boutique Awa
+Reçu R-2026-0001        26/12/2026 15:12
+------------------------------------------
+Riz parfumé 5 kg
+  2 x 4 500                    9 000 FCFA
+------------------------------------------
+TOTAL                          9 000 FCFA
+                  Merci
+```
+
+- Read only the saved sale (`state.sale()` and its `items()`), never the catalogue. Quantities are thousandths:
+  `2000` means 2 and `1500` means 1,5. Money is whole FCFA. Dates use the time zone `Africa/Douala`.
+- A cancelled sale (`state.voided()`) shows `*** ANNULÉE ***` at the top.
+- Tests: a normal sale, 1.5 kg, a very long product name, a large total, a cancelled sale.
+
+Start your AI tool with:
+
+> Read docs/team/README.md and docs/team/PASCAL.md. We are doing shard J3 only. I am a beginner in Java. Look at
+> SaleState.java, Sale.java, SaleItem.java and Quantities.java first. Explain the plan in simple words and wait for
+> my OK. Write one small step at a time and explain each line I ask about. Create only the new class and its test.
+> At the end, ask me 5 questions about the code and correct me. Do not push until I ask.
+
+If you are stuck for a full day, say so in the group chat the same day. That is normal and is not a problem.
+
+## J4 — A shop owner, and a user guide
+
+- Talk to **one** real shop owner for 15 minutes: how do you record sales, stock and debts? What goes wrong most?
+  Then show Cella. Write their real words in `docs/defense/interview.md`, with permission and without their full name.
+- Write `docs/defense/GUIDE_UTILISATEUR.md`, one page in French: open, sell, receive, back up.
+
+## What you defend
+
+You present **slide 2 (the problem)** and **slide 10 (how we check it)**, and you work the computer during the demo.
+This suits you: after J2 and J4 you will know both better than anyone.
+
+Be able to explain without your AI:
+1. What problem does the shop owner you met have, in their words?
+2. How did you test Cella, and what did you find?
+3. What does `ReceiptText` receive, and what does it return?
+4. Why is 1.5 kg stored as 1500?
+5. Why does the receipt use the saved price and not today's price?
+
+If someone asks what you did, say exactly that. It is real work, and the files carry your name.

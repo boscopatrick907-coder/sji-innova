@@ -9,9 +9,10 @@ This guide describes the version with logins, 26 December 2026. When a shard mer
 
 | | Presents | Must know best | Files to open and explain |
 | --- | --- | --- | --- |
-| **Patrick** | Slides 1–4, 7, 11–12 and the demo | Architecture, choices, what is missing | `DesktopApplication`, `AppContextLoader`, `ShellPanel` |
+| **Patrick** | Slides 1, 3, 4, 7, 11, 12; talks during the demo | Architecture, choices, what is missing | `DesktopApplication`, `AppContextLoader`, `ShellPanel` |
 | **Charles** | Slides 5, 8 | A sale from click to disk; crashes; cancelling | `Checkout`, `SaleService`, `SqliteSaleRepository` |
-| **Willy** | Slides 6, 9, 10 | Database, stock, permissions, debts | `SqliteDatabase`, `SqliteStockRepository`, `StaffPermissions` |
+| **Willy** | Slides 6, 9 | Database, stock, permissions, debts | `SqliteDatabase`, `SqliteStockRepository`, `StaffPermissions` |
+| **Jean Pascal** | Slides 2, 10; works the computer in the demo | The shop owner's problem; how we test; the receipt | `ReceiptText` (his J3), `windows-test.md` |
 
 Everyone must be able to answer the questions marked ★, whoever is asked.
 

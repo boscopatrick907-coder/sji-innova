@@ -7,16 +7,17 @@ every time.
 
 | Shard | Branch | Starts |
 | --- | --- | --- |
-| P1 Receipt layout | `receipts/layout` | today |
-| P2 Windows installer | `release/windows-installer` | today or after P1 |
+| P2 Windows installer | `release/windows-installer` | today, **first** |
+| P1 Receipt layout | `receipts/layout` | after **Jean Pascal's J3** |
 | P3 Print button and shop name | `receipts/print` | after **Charles's C1** and **Willy's W1** |
 | P4 Freeze, test, rehearse | `main` | after everyone's Leg 3 |
 
-You also merge pull requests, keep the handoffs moving and write the defense date in the team plan.
+You also give Jean Pascal access to the repository today, merge pull requests, keep the handoffs moving and write the defense date in the team plan.
 
 ## P1 — Receipt layout
 
-- New package `cm.sji.innova.desktop.receipt`. A class turns a saved `SaleState` and a shop name into a `Printable`.
+- Jean Pascal's `ReceiptText` (J3) gives the lines of text. Your class in the same package,
+  `cm.sji.innova.desktop.receipt`, draws them as a `Printable`.
 - Two widths: 80 mm till paper and A4. Shop name, receipt number, date and time, lines, total, payment, *Merci*.
 - Use only saved values, never today's catalogue price. No buying price. A cancelled sale prints **ANNULÉE** clearly.
 - Test by drawing it into an image: long names, 30 lines on several pages, large amounts, French accents.
@@ -41,8 +42,9 @@ You also merge pull requests, keep the handoffs moving and write the defense dat
 
 - [ ] No new features. Tag the version: `git tag v1.0-defense`.
 - [ ] Install it on the demo laptop **and** a second laptop. Same version, same demo shop.
+- [ ] Jean Pascal repeats [his Windows test](PASCAL.md) on the final version.
 - [ ] Do [the USB checklist](../desktop/USB_CHECKLIST.md) once on real Windows, with a disposable shop.
-- [ ] Prepare a demo shop: about 15 products with photos, a week of sales, 3 customers with debts.
+- [ ] Prepare a demo shop: Jean Pascal's 15 products, with photos added, a week of sales, 3 customers with debts.
 - [ ] Back up the demo shop to a USB key, so you can reset between rehearsals.
 - [ ] Update the slides: edit `docs/defense/presentation.html`, open it in Chrome or Edge, print to PDF with background
       graphics on. Move finished work from slide 11 to slide 4 and update the test count.
@@ -54,7 +56,7 @@ You also merge pull requests, keep the handoffs moving and write the defense dat
 
 - The defense date, how long you have, and in which language.
 - Are AI tools allowed, and must you declare them? Ask the organisers now. Our answer is in the study guide: be open.
-- Interviews: has the team spoken to shop owners? If not, do three this week. The jury will ask.
+- Interviews: Jean Pascal does one (J4). Can you, Charles and Willy each do one more? The jury will ask.
 
 ## You must be able to explain
 
