@@ -144,12 +144,10 @@ Database files are ignored by Git; never commit a shop's live data.
 
 ## Desktop team handoff
 
-Charles, Willy and Pascal: start with [the team guide](docs/team/README.md).
-It contains AI prompts, local setup instructions, shared boundaries and individual
-assignments for Claude Code or Antigravity. The shell and Products screen are
-connected. Patrick owns Products design; [Willy builds Stock](docs/team/WILLY.md) and
-[Charles builds Sales and shared wiring](docs/team/CHARLES.md). Mockup references
-remain in `docs/design/`.
+Patrick, Charles and Willy: start with [the team plan](docs/team/README.md). It says who builds what, in
+which order, and gives the prompt for your AI tool. To prepare the presentation, read
+[the defense study guide](docs/defense/STUDY_GUIDE.md) and [the slides](docs/defense/Cella_presentation.pdf).
+Mockup references remain in `docs/design/`.
 
 ## Visual roadmap
 
@@ -216,9 +214,7 @@ receipt and browse signed movement history. Select the exact variant/reference,
 enter quantity and a delivery reason, then save. The panel uses existing services
 and refreshes the catalog stock when returning to Products. Bags/pieces are whole;
 kg/litres may have three decimal places. A failed uncertain receipt retains its
-original details for retry within the same session. Durable restart recovery,
-manual corrections and editable thresholds are Willy's next milestones; do not
-assume those controls are implemented. See docs/team/WILLY.md.
+original details for retry, also after a restart. Corrections and thresholds are for the owner.
 
 
 ## Import products and attach photos
