@@ -10,7 +10,7 @@ Updated 26 December 2026. Four people, four tracks, one relay. This replaces all
 | Jean Pascal | Demo shop, Windows testing, receipt text | [PASCAL.md](PASCAL.md) | The problem, testing, runs the demo |
 
 Everyone also reads [the defense study guide](../defense/STUDY_GUIDE.md). Emmanuel's files
-describe earlier work; Patrick decides whether to add a track a track.
+describe earlier work; Patrick decides whether to add a fifth track.
 
 ## How it works: shards and relay
 
