@@ -2,7 +2,7 @@
 
 **Status: not assessed, because no translation deliverables were published at the
 review snapshot.** This does not mean you have not worked on your own computer.
-Read your [original brief](../../team/PASCAL.md) and [full review](REVIEW.md).
+Read your [original brief](../../team/JEAN_PASCAL.md) and [full review](REVIEW.md).
 
 ## First deliverable: publish your work
 

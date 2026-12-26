@@ -7,7 +7,7 @@ Updated 26 December 2026. Four people, four tracks, one relay. This replaces all
 | Patrick | Receipt printing, Windows installer, final demo | [PATRICK.md](PATRICK.md) | Architecture, choices, what comes next |
 | Charles (Takou) | Cancel a sale, then choose the payment method | [CHARLES.md](CHARLES.md) | How a sale is saved, crashes, cancellation |
 | Willy | Customers, credit and Mobile Money | [WILLY.md](WILLY.md) | Database, stock, debts, permissions |
-| Jean Pascal | Demo shop, Windows testing, receipt text | [PASCAL.md](PASCAL.md) | The problem, testing, runs the demo |
+| Jean Pascal | Demo shop, Windows testing, receipt text | [JEAN_PASCAL.md](JEAN_PASCAL.md) | The problem, testing, runs the demo |
 
 Everyone also reads [the defense study guide](../defense/STUDY_GUIDE.md). Emmanuel's files
 describe earlier work; Patrick decides whether to add a fifth track.

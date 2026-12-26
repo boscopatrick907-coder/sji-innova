@@ -1,5 +1,15 @@
 # Charles (Takou): cancel a sale, then choose the payment
 
+## My tasks
+
+Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details are below.
+
+- [ ] **C1** Button to cancel a sale — start now
+- [ ] **C2** A cancellation survives a power cut
+- [ ] **C3** Choose cash, Mobile Money or credit at checkout *(wait for Willy's W1)*
+- [ ] **P4** Final test and rehearsals, with everyone
+- [ ] Prepare slides 5 and 8
+
 Updated 26 December 2026. Read [the team plan](README.md) first. Your backup and restore work is merged; thank you.
 This brief replaces the earlier ones, which stay in Git history.
 

@@ -1,5 +1,17 @@
 # Jean Pascal: demo shop, real testing and the receipt text
 
+## My tasks
+
+Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details are below.
+
+- [ ] **Today:** send your GitHub username to Patrick
+- [ ] **J1** List 15 products with prices — start now, no programming
+- [ ] **J2** Test Cella by hand on Windows
+- [ ] **J3** Receipt text in Java *(Patrick is waiting for this)*
+- [ ] **J4** Interview one shop owner and write the user guide
+- [ ] **P4** Final test and rehearsals, with everyone
+- [ ] Prepare slides 2 and 10
+
 Updated 26 December 2026. Welcome. Read [the team plan](README.md) first. This brief replaces your earlier one.
 
 **Your track in one sentence:** you prepare the shop the jury will see, you are the person who proves Cella works on
@@ -89,7 +101,7 @@ TOTAL                          9 000 FCFA
 
 Start your AI tool with:
 
-> Read docs/team/README.md and docs/team/PASCAL.md. We are doing shard J3 only. I am a beginner in Java. Look at
+> Read docs/team/README.md and docs/team/JEAN_PASCAL.md. We are doing shard J3 only. I am a beginner in Java. Look at
 > SaleState.java, Sale.java, SaleItem.java and Quantities.java first. Explain the plan in simple words and wait for
 > my OK. Write one small step at a time and explain each line I ask about. Create only the new class and its test.
 > At the end, ask me 5 questions about the code and correct me. Do not push until I ask.

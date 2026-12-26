@@ -1,5 +1,16 @@
 # Patrick: receipts, installer and the final demo
 
+## My tasks
+
+Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details are below.
+
+- [ ] **Today:** give Jean Pascal access to the GitHub project
+- [ ] **Today:** write the defense date in [README.md](README.md)
+- [ ] **P2** Windows installer
+- [ ] **P1** Receipt layout *(wait for Jean Pascal's J3)*
+- [ ] **P3** Print button and shop name *(wait for Charles's C1 and Willy's W1)*
+- [ ] **P4** Freeze, final test and rehearsals, with everyone
+
 Updated 26 December 2026. Read [the team plan](README.md) first.
 
 **Your track in one sentence:** Cella prints a receipt, installs like a normal Windows program, and the demo works
@@ -42,7 +53,7 @@ You also give Jean Pascal access to the repository today, merge pull requests, k
 
 - [ ] No new features. Tag the version: `git tag v1.0-defense`.
 - [ ] Install it on the demo laptop **and** a second laptop. Same version, same demo shop.
-- [ ] Jean Pascal repeats [his Windows test](PASCAL.md) on the final version.
+- [ ] Jean Pascal repeats [his Windows test](JEAN_PASCAL.md) on the final version.
 - [ ] Do [the USB checklist](../desktop/USB_CHECKLIST.md) once on real Windows, with a disposable shop.
 - [ ] Prepare a demo shop: Jean Pascal's 15 products, with photos added, a week of sales, 3 customers with debts.
 - [ ] Back up the demo shop to a USB key, so you can reset between rehearsals.
