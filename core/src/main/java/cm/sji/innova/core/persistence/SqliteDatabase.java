@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** File-backed connections. Call initialize before using repositories. */
 public final class SqliteDatabase {
-    public static final int SCHEMA_VERSION = 10;
+    public static final int SCHEMA_VERSION = 11;
     private final Path file;
 
     public SqliteDatabase(Path file) {
@@ -298,6 +298,11 @@ public final class SqliteDatabase {
                     ProductArchiveMigration.apply(connection);
                     statement.execute("PRAGMA user_version = 10");
                     version = 10;
+                }
+                if (version == 10) {
+                    StaffMigration.apply(connection);
+                    statement.execute("PRAGMA user_version = 11");
+                    version = 11;
                 }
                 try (var violations = statement.executeQuery("PRAGMA foreign_key_check")) {
                     if (violations.next()) throw new SQLException("Migration would leave broken foreign keys");

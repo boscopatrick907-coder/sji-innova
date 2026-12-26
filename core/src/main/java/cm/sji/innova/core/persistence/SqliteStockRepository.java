@@ -15,7 +15,15 @@ import java.util.UUID;
 public final class SqliteStockRepository implements StockRepository {
     private final SqliteDatabase database;
 
-    public SqliteStockRepository(SqliteDatabase database) { this.database = Objects.requireNonNull(database); }
+    private final UUID recorder;
+
+    public SqliteStockRepository(SqliteDatabase database) { this(database, null); }
+
+    /** @param recorder who is signed in, written on each new movement; {@code null} when nobody is */
+    public SqliteStockRepository(SqliteDatabase database, UUID recorder) {
+        this.database = Objects.requireNonNull(database);
+        this.recorder = recorder;
+    }
 
     @FunctionalInterface
     private interface Write<T> { T run(Connection connection) throws SQLException; }
@@ -101,8 +109,8 @@ public final class SqliteStockRepository implements StockRepository {
             // Future multi-device synchronization needs its own conflict-handling operation.
             if (after < 0) throw new IllegalArgumentException("Adjustment exceeds available stock");
             try (var statement = connection.prepareStatement("""
-                    INSERT INTO stock_movements (id, shop_id, product_id, device_id, type, quantity_milli, reason, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO stock_movements (id, shop_id, product_id, device_id, type, quantity_milli, reason, created_at, performed_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """)) {
                 statement.setString(1, request.id().toString());
                 statement.setString(2, request.shopId().toString());
@@ -112,6 +120,7 @@ public final class SqliteStockRepository implements StockRepository {
                 statement.setLong(6, request.quantityMilli());
                 statement.setString(7, request.reason());
                 statement.setString(8, request.createdAt().toString());
+                statement.setString(9, recorder == null ? null : recorder.toString());
                 statement.executeUpdate();
             }
             try (var statement = connection.prepareStatement(

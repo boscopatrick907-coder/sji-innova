@@ -93,7 +93,7 @@ this shop's all count as damage. A future format must use a new `format` number.
   A competing active checkout is blocked; a different pending request cannot be overwritten.
   This is local-filesystem coordination, not multi-device/cloud synchronization.
 - Stock in the screen is guidance. The database makes the final decision when the sale is saved.
-- No void, receipt printing, Mobile Money, credit, discount, tax, login or sync, by design.
+- No void, receipt printing, Mobile Money, credit, discount, tax or sync, by design. [Sign-in](SIGN_IN.md) names the seller.
 
 ## Code map
 

@@ -9,9 +9,14 @@ import java.util.*;
 
 public final class SqliteSaleRepository implements SaleRepository {
     private final SqliteDatabase database;
+    private final UUID seller;
 
-    public SqliteSaleRepository(SqliteDatabase database) {
+    public SqliteSaleRepository(SqliteDatabase database) { this(database, null); }
+
+    /** @param seller who is signed in, written on each new sale; {@code null} when nobody is */
+    public SqliteSaleRepository(SqliteDatabase database, UUID seller) {
         this.database = Objects.requireNonNull(database, "database");
+        this.seller = seller;
     }
 
     @Override
@@ -143,14 +148,15 @@ public final class SqliteSaleRepository implements SaleRepository {
                 // Append creation event in the same atomic transaction
                 try (PreparedStatement eventStmt = connection.prepareStatement("""
                         INSERT INTO sale_events (id, sale_id, shop_id, device_id, type, performed_by, reason, created_at)
-                        VALUES (?, ?, ?, ?, 'created', NULL, ?, ?)
+                        VALUES (?, ?, ?, ?, 'created', ?, ?, ?)
                         """)) {
                     eventStmt.setString(1, SaleEvent.createdEventId(sale.id()).toString());
                     eventStmt.setString(2, sale.id().toString());
                     eventStmt.setString(3, sale.shopId().toString());
                     eventStmt.setString(4, sale.deviceId().toString());
-                    eventStmt.setString(5, "Sale " + sale.receiptNumber());
-                    eventStmt.setString(6, sale.createdAt().toString());
+                    eventStmt.setString(5, seller == null ? null : seller.toString());
+                    eventStmt.setString(6, "Sale " + sale.receiptNumber());
+                    eventStmt.setString(7, sale.createdAt().toString());
                     eventStmt.executeUpdate();
                 }
 

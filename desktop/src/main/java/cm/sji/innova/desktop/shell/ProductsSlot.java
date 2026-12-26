@@ -18,6 +18,6 @@ public final class ProductsSlot {
         var photos = new cm.sji.innova.core.product.photo.ProductPhotoService(
                 new cm.sji.innova.core.persistence.SqliteProductPhotoRepository(database), context.location().directory());
         return new CatalogPanel(context.products(), families, context.stock(), context.shopId(), messages.bundle(),
-                imports, photos, context.location().directory());
+                imports, photos, context.location().directory(), context.canManage());
     }
 }

@@ -36,6 +36,8 @@ public final class StockPanel extends JPanel {
     private final ResourceBundle messages;
     private final PendingReceiptStore pendingReceiptStore;
     private final PendingStockAdjustmentStore pendingAdjustmentStore;
+    private JPanel adjustmentForm, minimumForm;
+    private boolean receiveOnly;
     private boolean recoveryBlocked;
 
     private final JLabel statusLabel = new JLabel(" ");
@@ -194,6 +196,16 @@ public final class StockPanel extends JPanel {
         }
     }
 
+    /** A cashier receives deliveries and reads stock; corrections and minimums are for the owner. */
+    public void receiveOnly() {
+        receiveOnly = true;
+        adjustmentForm.setVisible(false);
+        minimumForm.setVisible(false);
+    }
+
+    /** True while a stock change is being saved. Interrupted ones are on disk and can wait. */
+    public boolean hasOpenWork() { return receiptPending || minimumSaving; }
+
     private void createInterface() {
         adjustmentDirection.addItem(message("stock.adjust.add", "Add"));
         adjustmentDirection.addItem(message("stock.adjust.remove", "Remove"));
@@ -210,8 +222,10 @@ public final class StockPanel extends JPanel {
         formRow.gridx = 0; formRow.weightx = 1; formRow.fill = GridBagConstraints.HORIZONTAL;
         formRow.insets = new Insets(0, 0, 12, 0);
         forms.add(CatalogStyle.widthLimited(createReceiptForm(), 720), formRow);
-        forms.add(CatalogStyle.widthLimited(createAdjustmentForm(), 720), formRow);
-        forms.add(CatalogStyle.widthLimited(createMinimumForm(), 720), formRow);
+        adjustmentForm = CatalogStyle.widthLimited(createAdjustmentForm(), 720);
+        minimumForm = CatalogStyle.widthLimited(createMinimumForm(), 720);
+        forms.add(adjustmentForm, formRow);
+        forms.add(minimumForm, formRow);
         main.add(forms, BorderLayout.NORTH);
         main.add(createTables(),BorderLayout.CENTER);
         add(CatalogStyle.scrollContent(main,690),BorderLayout.CENTER);
@@ -536,7 +550,9 @@ public final class StockPanel extends JPanel {
                         setReceiptControlsEnabled(false);
                         adjustmentDirection.setEnabled(false); adjustmentQuantityField.setEnabled(false); adjustmentReasonField.setEnabled(false);
                         statusFeedback.setTone(FeedbackStrip.Tone.WARNING);
-                        if (!keepFeedback) statusLabel.setText(message("stock.adjust.pending", "An original adjustment is pending. Retry it without changing its details."));
+                        if (!keepFeedback) statusLabel.setText(receiveOnly
+                                ? message("stock.adjust.pendingOwner", "The owner has an unfinished stock correction. The owner must sign in and finish it first.")
+                                : message("stock.adjust.pending", "An original adjustment is pending. Retry it without changing its details."));
                     }
                     minimumByProduct.clear();
                     availableByProduct.clear();

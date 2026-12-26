@@ -131,7 +131,7 @@ human checking; a rendered preview is not a Windows GUI test.
 
 ## Limitations
 
-- No login, no shop registration, no live language switching.
+- No shop registration, no live language switching. Sign-in is described in [SIGN_IN.md](SIGN_IN.md).
 - Five navigation entries: Overview, Products, Stock, Ventes (Sales) and Settings. Customers come later.
 - The loading, error and main pages were checked as images without a screen; the real
   window, keyboard navigation and restart behaviour still need a manual check on Windows.

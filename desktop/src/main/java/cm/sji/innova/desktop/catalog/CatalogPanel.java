@@ -23,6 +23,7 @@ public final class CatalogPanel extends JPanel {
     private final cm.sji.innova.core.product.importer.ProductImportService imports;
     private final cm.sji.innova.core.product.photo.ProductPhotoService photos;
     private final java.nio.file.Path dataDirectory;
+    private final boolean canManage;
     private final CompletableFuture<Void> initial = new CompletableFuture<>();
     private final JPanel body = CatalogStyle.panel(new BorderLayout(0,14));
     private final JPanel breadcrumbs = CatalogStyle.panel(new FlowLayout(FlowLayout.LEFT,6,0));
@@ -53,8 +54,14 @@ public final class CatalogPanel extends JPanel {
     public CatalogPanel(ProductService products,ProductFamilyService families,StockService stock,UUID shop,
                         ResourceBundle messages,cm.sji.innova.core.product.importer.ProductImportService imports,
                         cm.sji.innova.core.product.photo.ProductPhotoService photos,java.nio.file.Path dataDirectory) {
+        this(products,families,stock,shop,messages,imports,photos,dataDirectory,true);
+    }
+    /** Without {@code canManage} (a cashier) the catalog is read-only and shows no buying price. */
+    public CatalogPanel(ProductService products,ProductFamilyService families,StockService stock,UUID shop,
+                        ResourceBundle messages,cm.sji.innova.core.product.importer.ProductImportService imports,
+                        cm.sji.innova.core.product.photo.ProductPhotoService photos,java.nio.file.Path dataDirectory,boolean canManage) {
         super(new BorderLayout(0,18));
-        this.imports=imports;this.photos=photos;this.dataDirectory=dataDirectory;
+        this.canManage=canManage;this.imports=imports;this.photos=photos;this.dataDirectory=dataDirectory;
         thumbnails=new CatalogThumbnails(photos,shop,()->{if(table!=null)table.repaint();});
         this.products=products;this.families=families;this.stock=stock;this.shop=shop;this.messages=messages;
         numbers=NumberFormat.getNumberInstance(messages.getLocale()!=null && messages.getLocale().getLanguage().equals("fr")?Locale.FRANCE:Locale.ENGLISH);
@@ -74,6 +81,8 @@ public final class CatalogPanel extends JPanel {
         category.addActionListener(e->renderResults());reload();
     }
     String t(String key){return messages.getString(key);}
+    /** True while something is being saved here; the person must not change until it ends. */
+    public boolean hasOpenWork(){return saving;}
     public CompletionStage<Void> initialLoadCompletion(){return initial;}
     public CompletionStage<Void> reload(){
         thumbnails.clear();
@@ -149,10 +158,10 @@ public final class CatalogPanel extends JPanel {
         title.add(CatalogStyle.label(variants?groupName(family):t("catalog.products"),28,true),BorderLayout.WEST);
         JButton add=CatalogStyle.button(t(variants?"catalog.addVariant":"catalog.addProduct"),true);add.setName("addCatalogProduct");add.addActionListener(e->showForm(variants?family:null));JPanel actions=CatalogStyle.panel(new FlowLayout(FlowLayout.RIGHT,8,0));
         if(!variants){((BorderLayout)getLayout()).getLayoutComponent(BorderLayout.NORTH).setVisible(false);actions.add(refresh);}
-        if(imports!=null&&!variants){JButton csv=CatalogStyle.button(t("csv.title"),false);csv.setName("openCsvImport");csv.addActionListener(e->showImport());actions.add(csv);}
-        actions.add(add);title.add(actions,BorderLayout.EAST);north.add(title,BorderLayout.NORTH);
+        if(canManage&&imports!=null&&!variants){JButton csv=CatalogStyle.button(t("csv.title"),false);csv.setName("openCsvImport");csv.addActionListener(e->showImport());actions.add(csv);}
+        if(canManage)actions.add(add);title.add(actions,BorderLayout.EAST);north.add(title,BorderLayout.NORTH);
         if(!variants){JPanel tools=CatalogStyle.panel(new BorderLayout(12,0));search.setPreferredSize(new Dimension(200,38));tools.add(search,BorderLayout.CENTER);JPanel narrow=CatalogStyle.panel(new BorderLayout(12,0));narrow.add(category,BorderLayout.CENTER);
-            if(!archived.isEmpty()){JButton old=CatalogStyle.button(t("catalog.archived")+" ("+archived.size()+")",false);old.setName("openArchived");old.addActionListener(e->showArchived());narrow.add(old,BorderLayout.EAST);}
+            if(canManage&&!archived.isEmpty()){JButton old=CatalogStyle.button(t("catalog.archived")+" ("+archived.size()+")",false);old.setName("openArchived");old.addActionListener(e->showArchived());narrow.add(old,BorderLayout.EAST);}
             tools.add(narrow,BorderLayout.EAST);north.add(tools,BorderLayout.SOUTH);}
         body.add(north,BorderLayout.NORTH);renderResults();
     }
@@ -231,7 +240,7 @@ public final class CatalogPanel extends JPanel {
         JPanel layout=CatalogStyle.panel(new GridLayout(1,2,24,0));
         JPanel imageColumn=CatalogStyle.surface(new BorderLayout());
         if(photos==null)imageColumn.add(new CatalogStyle.PhotoPlaceholder(t("catalog.noPhoto")),BorderLayout.NORTH);
-        else imageColumn.add(new ProductPhotoPanel(photos,shop,p.id(),messages,pending->{saving=pending;if(!pending)thumbnails.clear();refresh.setEnabled(!pending);for(Component crumb:breadcrumbs.getComponents())crumb.setEnabled(!pending);}),BorderLayout.NORTH);
+        else imageColumn.add(new ProductPhotoPanel(photos,shop,p.id(),messages,pending->{saving=pending;if(!pending)thumbnails.clear();refresh.setEnabled(!pending);for(Component crumb:breadcrumbs.getComponents())crumb.setEnabled(!pending);},canManage),BorderLayout.NORTH);
         layout.add(imageColumn);
         JPanel text=CatalogStyle.surface(new GridBagLayout());GridBagConstraints d=new GridBagConstraints();d.gridx=0;d.gridy=0;d.weightx=1;d.fill=GridBagConstraints.HORIZONTAL;d.anchor=GridBagConstraints.NORTHWEST;d.insets=new Insets(0,0,16,0);
         text.add(CatalogStyle.label(t("catalog.reference")+" "+p.reference(),11,false),d);d.gridy++;JTextArea name=new JTextArea(p.name());name.setLineWrap(true);name.setWrapStyleWord(true);name.setEditable(false);name.setOpaque(false);name.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,25));name.setForeground(CatalogStyle.INK);text.add(name,d);
@@ -243,15 +252,15 @@ public final class CatalogPanel extends JPanel {
         d.gridy++;text.add(CatalogStyle.label(t("catalog.details"),14,true),d);
         JPanel specs=CatalogStyle.panel(new GridLayout(0,2,18,18));p.specifications().forEach((key,val)->specs.add(value(key,val)));if(p.modelReference()!=null)specs.add(value(t("product.modelReference"),p.modelReference()));d.gridy++;text.add(specs,d);
         JToggleButton buying=new JToggleButton(t("catalog.buying"));buying.setHorizontalAlignment(SwingConstants.LEFT);buying.putClientProperty("FlatLaf.style","arc: 12");
-        JLabel buyingValue=new JLabel(p.costPrice()==null?t("catalog.unknown"):numbers.format(p.costPrice())+" FCFA / "+unit(p.unit()));buyingValue.setVisible(false);buying.addActionListener(e->buyingValue.setVisible(buying.isSelected()));d.gridy++;text.add(buying,d);d.gridy++;text.add(buyingValue,d);
+        JLabel buyingValue=new JLabel(p.costPrice()==null?t("catalog.unknown"):numbers.format(p.costPrice())+" FCFA / "+unit(p.unit()));buyingValue.setVisible(false);buying.addActionListener(e->buyingValue.setVisible(buying.isSelected()));if(canManage){d.gridy++;text.add(buying,d);d.gridy++;text.add(buyingValue,d);}
         d.gridy++;JButton movements=CatalogStyle.button(t("catalog.movements"),false);movements.setName("openProductMovements");movements.addActionListener(e->showHistory(p));
         JButton edit=CatalogStyle.button(t("catalog.edit"),true);edit.setName("editProduct");edit.addActionListener(e->showEditForm(p));
         JPanel actions=CatalogStyle.panel(new GridLayout(1,2,12,0));
         boolean off=archived.contains(p);
         JButton shelf=CatalogStyle.button(t(off?"catalog.restore":"catalog.archive"),off);shelf.setName(off?"restoreProduct":"archiveProduct");
         shelf.addActionListener(e->setArchived(p,!off));
-        actions.add(off?shelf:edit);actions.add(movements);text.add(actions,d);
-        if(!off){d.gridy++;text.add(shelf,d);}
+        if(canManage)actions.add(off?shelf:edit);actions.add(movements);text.add(actions,d);
+        if(canManage&&!off){d.gridy++;text.add(shelf,d);}
         text.setMinimumSize(new Dimension(0,0));layout.add(text);
         JPanel wrapper=new WidthPanel();wrapper.add(layout,BorderLayout.NORTH);JScrollPane scroll=new JScrollPane(wrapper);scroll.setBorder(null);scroll.getViewport().setBackground(CatalogStyle.PAPER);scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);body.add(scroll,BorderLayout.CENTER);
     }

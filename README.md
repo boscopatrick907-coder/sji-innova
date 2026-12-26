@@ -1,8 +1,9 @@
 # Cella (SJI Innova)
 
 Offline-first inventory and sales software for Cameroonian shops. The desktop
-currently supports the family catalog, product entry, stock receipts and movement
-history, and offline cash checkout. Voids have a backend service; their cashier
+currently supports owner and cashier sign-in, the family catalog, product entry, stock receipts
+and movement history, and offline cash checkout. See [sign-in](docs/desktop/SIGN_IN.md) and
+[who does what now](docs/team/README.md). Voids have a backend service; their cashier
 screen remains to be integrated.
 See [the project master file](SJI_INNOVA_PROJECT.md) for current decisions
 and [the detailed v0.3 plan](SJI_INNOVA_PROJECT_v03.md) for the revised scope
@@ -135,7 +136,7 @@ The demo is a local developer tool and prints buying prices. Those prices must
 not be included in future customer-facing API/WhatsApp responses.
 A saved product can be corrected from its page in Products, except for its unit,
 and archived when its stock is zero.
-Shop registration/authentication, tax fields, remaining UI forms
+Shop registration, tax fields, remaining UI forms
 and cloud sync are future work. Cash sales and full cash-sale voids exist in core.
 Shop-scoped queries are data filtering, not an authorization system. The service
 validates input and the JDBC repository uses parameterized SQL for values.
