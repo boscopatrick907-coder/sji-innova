@@ -192,6 +192,69 @@ class SettingsRouteTest {
         }
     }
 
+    /**
+     * Every height a window can leave inside its title bar, from the smallest one, in both widths of the menu. The
+     * seventh entry stands for the customers page that is coming.
+     */
+    @Test
+    void everyEntryTheReminderAndTheUserFitInEveryWindowEvenWithOneMoreEntry() throws Exception {
+        edt(() -> { com.formdev.flatlaf.FlatLightLaf.setup(); cm.sji.innova.desktop.catalog.CatalogStyle.installDefaults(); return null; });
+        LocalAppData location = new LocalAppData(directory.resolve("menu"));
+        DataFolderCoordinator coordinator = DataFolderCoordinator.forFolder(location);
+        try (var membership = coordinator.join()) {
+            AppContext shop = AppContextLoader.load(location);
+            var owner = new cm.sji.innova.core.persistence.SqliteStaffDirectory(new SqliteDatabase(location.databaseFile()))
+                    .createOwner(shop.shopId(), "Awa", "4826").owner();
+            for (Locale locale : List.of(Locale.FRENCH, Locale.ENGLISH)) {
+                ShellPanel shell = open(locale, location, AppContextLoader.signedIn(shop, owner));
+                await(edt(shell::reminderReady));
+                for (int entries : new int[] {6, 7}) {
+                    if (entries == 7) edt(() -> { oneMoreEntry(shell); return null; });
+                    for (int width : new int[] {944, 1350}) {
+                        edt(() -> {
+                            for (int height = 553; height <= 900; height += 3) assertMenuFits(shell, entries, new int[] {width, height});
+                            assertMenuFits(shell, entries, new int[] {width, 553});         // and small again
+                            return null;
+                        });
+                    }
+                }
+                edt(() -> {                                 // the longest thing the user's corner can say
+                    find(shell, javax.swing.JTextArea.class, "signOutNotice").setText(Messages.load(locale).get("staff.signOut.busy"));
+                    find(shell, javax.swing.JTextArea.class, "signOutNotice").setVisible(true);
+                    assertMenuFits(shell, 7, new int[] {1084, 673});
+                    return null;
+                });
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void oneMoreEntry(ShellPanel shell) {
+        var entries = (javax.swing.DefaultListModel<Object>) find(shell, JList.class, null).getModel();
+        entries.add(4, entries.get(1));
+    }
+
+    private static void assertMenuFits(ShellPanel shell, int entries, int[] size) {
+        shell.setSize(size[0], size[1]);
+        for (int i = 0; i < 6; i++) layoutTree(shell);
+        String at = size[0] + "×" + size[1] + " with " + entries + " entries";
+        JList<?> menu = find(shell, JList.class, null);
+        assertEquals(entries, menu.getModel().getSize());
+        java.awt.Rectangle last = SwingUtilities.convertRectangle(menu, menu.getCellBounds(entries - 1, entries - 1), shell);
+        BackupReminder reminder = find(shell, BackupReminder.class, "backupReminder");
+        java.awt.Rectangle box = SwingUtilities.convertRectangle(reminder.getParent(), reminder.getBounds(), shell);
+        JLabel name = find(shell, JLabel.class, "signedInName");
+        java.awt.Rectangle user = SwingUtilities.convertRectangle(name.getParent(), name.getBounds(), shell);
+        AbstractButton leave = button(shell, "signOut");
+        java.awt.Rectangle change = SwingUtilities.convertRectangle(leave.getParent(), leave.getBounds(), shell);
+        assertTrue(menu.getFixedCellHeight() >= 30, "The entries are too close: " + at);
+        assertTrue(last.y + last.height <= box.y, "The last entry is under the reminder: " + at);
+        assertTrue(reminder.isVisible() && box.height >= reminder.getPreferredSize().height && box.y + box.height <= user.y,
+                "The reminder is cut: " + at + ", it ends at " + (box.y + box.height) + " and the name starts at " + user.y);
+        assertTrue(reminder.getY() + reminder.getHeight() <= reminder.getParent().getHeight(), "Its own place cuts the reminder: " + at);
+        assertTrue(change.y + change.height <= size[1], "The button under the name is cut: " + at);
+    }
+
     private static void layoutTree(Component component) {
         if (component instanceof Container parent) {
             parent.doLayout();

@@ -64,12 +64,18 @@ public final class ShellPanel extends JPanel {
     private final JLabel screenHeading = new JLabel();
     private SalesPanel salesPanel;
     private DashboardPanel dashboard;
+    /** The height of one entry of the menu: normal, on a short window, and the least that is still easy to click. */
+    private static final int ENTRY = 54, SHORT_ENTRY = 40, LEAST_ENTRY = 30;
+    private static final int BOTTOM_GAP = 14;
+
     private JPanel sidebar;
+    private JPanel brand;
     private JLabel wordmark;
     private JLabel tagline;
     private JLabel localCaption;
     private boolean compactSidebar;
     private boolean shortSidebar;
+    private boolean sidebarStyled;
     private JPanel sidebarFooter;
     private Page currentPage;
     private CompletionStage<Void> productsReady;
@@ -338,7 +344,7 @@ public final class ShellPanel extends JPanel {
         };
         sidebar.setName("cellaSidebar");sidebar.setBorder(BorderFactory.createEmptyBorder(34,20,24,20));
         sidebar.setPreferredSize(new java.awt.Dimension(216,0));
-        JPanel brand = new JPanel(new BorderLayout(0,10));brand.setOpaque(false);
+        brand = new JPanel(new BorderLayout(0,10));brand.setOpaque(false);
         wordmark = new JLabel("cella.");wordmark.setFont(new java.awt.Font(java.awt.Font.SERIF,java.awt.Font.BOLD,40));wordmark.setForeground(java.awt.Color.WHITE);
         tagline = new JLabel(messages.get("shell.tagline"));tagline.setFont(tagline.getFont().deriveFont(13f));tagline.setForeground(new java.awt.Color(0xD8E7DC));
         brand.add(wordmark,BorderLayout.NORTH);brand.add(tagline,BorderLayout.SOUTH);sidebar.add(brand,BorderLayout.NORTH);
@@ -378,7 +384,7 @@ public final class ShellPanel extends JPanel {
         localCaption=CatalogStyle.label(messages.get("shell.local"),13,false);localCaption.setForeground(new java.awt.Color(0xD6E4CE));
         JLabel offline=CatalogStyle.label(messages.get("shell.offline"),12,false);offline.setForeground(new java.awt.Color(0xBED1C3));
         footer.add(localCaption);footer.add(offline);
-        JPanel bottom=CatalogStyle.panel(new BorderLayout(0,14));bottom.add(userSlot,BorderLayout.NORTH);bottom.add(footer,BorderLayout.SOUTH);sidebar.add(bottom,BorderLayout.SOUTH);
+        JPanel bottom=CatalogStyle.panel(new BorderLayout(0,BOTTOM_GAP));bottom.add(userSlot,BorderLayout.NORTH);bottom.add(footer,BorderLayout.SOUTH);sidebar.add(bottom,BorderLayout.SOUTH);
         statusLine.setText(" "); // Technical identities stay in the data folder.
         JPanel page = new JPanel(new BorderLayout());
         page.add(sidebar, BorderLayout.WEST);
@@ -420,22 +426,36 @@ public final class ShellPanel extends JPanel {
         if (sidebar != null && getWidth() > 0) {
             boolean compact = getWidth() < 1100;
             int width = compact ? 168 : 216;
-            // On a short window every entry and the backup reminder must still fit above the user's name.
-            boolean small = getHeight() < 700;
-            if (sidebar.getPreferredSize().width != width || shortSidebar != small) {
+            if (!sidebarStyled || compactSidebar != compact) {
                 compactSidebar = compact;
-                shortSidebar = small;
-                navigation.setFixedCellHeight(small ? 40 : 54);
-                sidebarFooter.setVisible(!small);
-                ((BorderLayout)sidebar.getLayout()).setVgap(small ? 12 : compact ? 24 : 32);
                 sidebar.setPreferredSize(new java.awt.Dimension(width, 0));
-                sidebar.setBorder(BorderFactory.createEmptyBorder(small?18:30,compact?10:16,small?14:24,compact?10:16));
                 wordmark.setFont(new java.awt.Font(java.awt.Font.SERIF,java.awt.Font.BOLD,compact?32:36));
                 tagline.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF,java.awt.Font.PLAIN,compact?12:13));
-                navigation.repaint();
+                sidebarStyled = false;
             }
+            // Every entry and the backup reminder must fit above the user's name, whatever the window and the number
+            // of entries. First the empty space and the two lines at the bottom go, then the entries get closer.
+            int gap = compact ? 24 : 32;
+            boolean small = getHeight() < 700 || roomForEntries(30 + 24, gap, true) < navigation.getModel().getSize() * ENTRY;
+            int entry = getHeight() < 700 ? SHORT_ENTRY : ENTRY;
+            if (small) entry = Math.clamp(roomForEntries(18 + 14, 12, false) / Math.max(1, navigation.getModel().getSize()), LEAST_ENTRY, entry);
+            if (!sidebarStyled || shortSidebar != small) {
+                sidebarStyled = true;
+                shortSidebar = small;
+                sidebarFooter.setVisible(!small);
+                ((BorderLayout)sidebar.getLayout()).setVgap(small ? 12 : gap);
+                sidebar.setBorder(BorderFactory.createEmptyBorder(small?18:30,compact?10:16,small?14:24,compact?10:16));
+            }
+            if (navigation.getFixedCellHeight() != entry) navigation.setFixedCellHeight(entry);
         }
         super.doLayout();
+    }
+
+    /** The height left for the menu's entries, with these margins and gaps, and with or without the bottom lines. */
+    private int roomForEntries(int margins, int gap, boolean footer) {
+        int others = brand.getPreferredSize().height + reminderSlot.getPreferredSize().height
+                + userSlot.getPreferredSize().height + BOTTOM_GAP + (footer ? sidebarFooter.getPreferredSize().height + BOTTOM_GAP : 0);
+        return getHeight() - margins - 2 * gap - others;
     }
 
     /** Obtain on the EDT after showMain, then await off the EDT: the backup reminder shows what it read. */

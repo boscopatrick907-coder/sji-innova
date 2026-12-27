@@ -129,6 +129,8 @@ These are actual Java component renders using disposable data, not browser mocku
 ## Cart prices and compact navigation
 
 The sidebar uses 216px at desktop sizes and 168px below 1100px, retaining labelled navigation.
+Every entry, the backup reminder and the user's name stay visible in every supported window. `ShellPanel` calculates
+the room, so a new entry needs no new number.
 Shared buttons use 16px corner arcs and 2px focus outlines. Cart quantity and price cells use inset
 rounded fields; the basket receives more room alongside the product picker and its total has a divider.
 The Overview action stays at normal button height rather than stretching with the heading.
