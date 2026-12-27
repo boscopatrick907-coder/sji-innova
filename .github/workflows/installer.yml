@@ -1,0 +1,53 @@
+name: Windows installer
+# By hand: Actions > Windows installer > Run workflow. Also when the files that make the installer change.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, higher than the last one (for example 1.0.0). Empty: 0.9.<run number>'
+        required: false
+  push:
+    paths: ['release/**', '.github/workflows/installer.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and test Cella
+        run: .\mvnw.cmd --batch-mode --no-transfer-progress clean verify
+      - name: Prepare WiX 3
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            if (-not $env:WIX -or -not (Test-Path "$env:WIX\bin\candle.exe")) {
+              choco install wixtoolset --version 3.14.1 --yes --no-progress
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+            $wix = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*\bin\candle.exe" | Select-Object -First 1
+            $wix.DirectoryName | Out-File $env:GITHUB_PATH -Append
+          }
+      - name: Make the installer
+        shell: pwsh
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          $version = if ($env:ASKED) { $env:ASKED } else { "0.9.$env:GITHUB_RUN_NUMBER" }
+          .\release\build-windows.ps1 -Version $version
+      - name: Install, open, reopen and uninstall it without Java
+        shell: pwsh
+        run: .\release\check-windows.ps1 -Installer (Get-Item desktop\target\release\*-installer.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cella-Windows
+          path: |
+            desktop/target/release/*-installer.exe
+            desktop/target/release/*-portable.zip
+          if-no-files-found: error

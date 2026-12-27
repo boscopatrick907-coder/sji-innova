@@ -3,7 +3,7 @@
 You do not need to know every line. You need to explain **what Cella does, five important ideas, and why we chose
 them**, and open the right file when asked. Slides: [Cella_presentation.pdf](Cella_presentation.pdf).
 
-This guide describes the version with logins, 26 December 2026. When a shard merges, update the matching answer.
+This guide describes the version with logins and cancelling, 27 December 2026. When a shard merges, update the matching answer.
 
 ## Who masters what
 
@@ -12,7 +12,7 @@ This guide describes the version with logins, 26 December 2026. When a shard mer
 | **Patrick** | Slides 1, 3, 4, 7, 11, 12; talks during the demo | Architecture, choices, what is missing | `DesktopApplication`, `AppContextLoader`, `ShellPanel` |
 | **Charles** | Slides 5, 8 | A sale from click to disk; crashes; cancelling | `Checkout`, `SaleService`, `SqliteSaleRepository` |
 | **Willy** | Slides 6, 9 | Database, stock, permissions, debts | `SqliteDatabase`, `SqliteStockRepository`, `StaffPermissions` |
-| **Jean Pascal** | Slides 2, 10; works the computer in the demo | The shop owner's problem; how we test; the receipt | `ReceiptText` (his J3), `windows-test.md` |
+| **Jean Pascal** | Slides 2, 10; works the computer in the demo | The shop owner's problem; how we test; the receipt | `ReceiptText` and `SalesFile` (J1, J2), `windows-test.md` |
 
 Everyone must be able to answer the questions marked ★, whoever is asked.
 
@@ -97,7 +97,7 @@ five wrong tries mean waiting. It does **not** protect the file from someone who
 need a Windows password and disk encryption.
 
 **How do you know it works?**
-517 automatic tests at this version; 2 of them cannot run on our Linux machine. Each change is built on Windows and
+570 automatic tests at this version; 3 of them cannot run on our Linux machine. Each change is built on Windows and
 Linux. *(Say what you tested by hand on Windows, and only that.)*
 
 **What is a migration?**
@@ -134,15 +134,15 @@ If you do not know: *"I am not sure. I would look in this file"*, and open it. T
 
 ## The demo (4 minutes)
 
-Use the demo shop, never a real one. **Turn off Wi-Fi in front of the jury first.**
+Use [the demo shop](DEMO_SHOP.md), never a real one. **Turn off Wi-Fi in front of the jury first.**
 
 1. Sign in as the cashier. Show that there is no *Paramètres* and no buying price. (40 s)
 2. Sell two products. Show the stock go down. (50 s)
 3. Open the receipt in the history. (20 s)
 4. Switch to the owner. Show the dashboard and the low-stock product. (40 s)
-5. Receive a delivery. Show the alert disappear. (40 s)
+5. Cancel the sale from its receipt. Show the stock come back. (40 s)
 6. Make a backup to a USB key. (30 s)
 7. Finish on the dashboard and say what comes next. (20 s)
 
-When C1 and W3 are merged, replace step 5 with: cancel a sale, then sell on credit and record a repayment.
+When W3 is merged, add: sell on credit and record a repayment. Shorten steps 3 and 6 to keep the time.
 If something fails, say "let me show you the recording" and play the video. Do not debug in front of the jury.

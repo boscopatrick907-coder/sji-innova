@@ -1,13 +1,13 @@
 # Team plan: from logins to the defense
 
-Updated 26 December 2026. Four people, four tracks, one relay. This replaces all earlier assignments.
+Updated 27 December 2026. Four people, four tracks, one relay. This replaces all earlier assignments.
 
 | Person | Track | Brief | Defends |
 | --- | --- | --- | --- |
 | Patrick | Receipt printing, Windows installer, final demo | [PATRICK.md](PATRICK.md) | Architecture, choices, what comes next |
 | Charles (Takou) | Cancel a sale, then choose the payment method | [CHARLES.md](CHARLES.md) | How a sale is saved, crashes, cancellation |
 | Willy | Customers, credit and Mobile Money | [WILLY.md](WILLY.md) | Database, stock, debts, permissions |
-| Jean Pascal | Demo shop, Windows testing, receipt text | [JEAN_PASCAL.md](JEAN_PASCAL.md) | The problem, testing, runs the demo |
+| Jean Pascal | Receipt text, sales export for Excel | [JEAN_PASCAL.md](JEAN_PASCAL.md) | The problem, testing, runs the demo |
 
 Everyone also reads [the defense study guide](../defense/STUDY_GUIDE.md). Emmanuel's files
 describe earlier work; Patrick decides whether to add a fifth track.
@@ -25,24 +25,24 @@ Charles     C1 cancel page ─────────► C2 cancel survives cra
 Willy       W1 credit in core ──────► W2 customers page ──► W3 repayments ► W4 totals ─────┤   rehearse
                   └─────────────────────────────────────────────────┘ (C3 needs W1)        │
 Patrick     P2 Windows installer ───► P1 receipt layout ──────────► P3 print button ───────┤
-                                      ▲ (P1 needs J3)                                      │
-J. Pascal   J1 products, J2 testing ► J3 receipt text ────────────► J4 owner and guide ────┘
+                                      ▲ (P1 needs J1)                                      │
+J. Pascal   J1 receipt text ────────► J2 file for Excel ──────────► J3 export button ──────┘
 ```
 
 | Handoff | Waits for | Why |
 | --- | --- | --- |
 | C3 | W1 merged | The checkout needs Willy's `Payment` type |
 | P3 | C1 and W1 merged | C1 changes the same page; W1 takes database version 12 before Patrick takes 13 |
-| P1 | J3 merged | Patrick draws the lines that `ReceiptText` returns |
+| P1 | J1 merged | Patrick draws the lines that `ReceiptText` returns |
 | W3 | W2 merged | Repayments live on the customer page |
 | W4 | C3 merged | Totals need real credit sales to check |
-| Leg 4 | C1–C3, W1–W4, P1–P3, J1–J4 | Only fixes after this |
+| Leg 4 | C1–C3, W1–W4, P1–P3, J1–J3 | Only fixes after this |
 
 **When you finish a shard:** merge it, then tell the next person in the group chat: *"W1 is merged. C3 can start."*
 If a handoff is late by more than two days, tell Patrick. Do not build on someone's unmerged branch.
 
 **Fair for everyone:** each person makes their own commits from their own account and explains their own work. If
-J3 is not merged one week before the freeze, Patrick helps Jean Pascal finish it together, on one screen. Nobody does
+J1 is not merged one week before the freeze, Patrick helps Jean Pascal finish it together, on one screen. Nobody does
 another person's shard in their name.
 
 ## Time
