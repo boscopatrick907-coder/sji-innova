@@ -22,6 +22,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.text.MessageFormat;
 import java.text.NumberFormat;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.AbstractAction;
@@ -57,8 +59,11 @@ import javax.swing.table.AbstractTableModel;
  * stock; nothing here edits a sale or touches the unfinished sale file. The list is read in the background,
  * and only the newest read may update the page. A failed read says so, so it
  * can never be mistaken for a shop with no sales. Opening a receipt swaps the list for
- * {@link SaleDetailsPanel}; the list keeps its filters and selection while it is hidden. All methods
- * must be called on the Swing event thread.
+ * {@link SaleDetailsPanel}; the list keeps its filters and selection while it is hidden.
+ *
+ * <p>C2: for the owner, each read also looks for a cancellation left unfinished, and a notice says what became of
+ * it. The till shows the same notice. Looking never sends anything. All methods must be called on the Swing event
+ * thread.
  */
 final class SalesHistoryPanel extends JPanel {
     static final int COLUMN_RECEIPT = 0;
@@ -111,6 +116,15 @@ final class SalesHistoryPanel extends JPanel {
     private long generation;                        // only the newest read may update the page
     private int activeWorkers;
 
+    private final NoticeBar noticeBar = new NoticeBar("historyCancellation");
+    private SaleCancellation cancellation;          // only the owner's page has one
+    private Runnable onSaleChanged = () -> { };
+    private Runnable onNotice = () -> { };
+    private BooleanSupplier bringToFront = () -> true;
+    private NoticeBar.Notice notice;                // about a cancellation left unfinished, or null
+    private boolean noticeIsNews;                   // it tells how one ended: it stays until someone reads it
+    private long looks;                             // only the newest look may change the notice
+
     SalesHistoryPanel(SaleService sales, UUID shopId, ResourceBundle messages, Runnable onBack) {
         this.sales = Objects.requireNonNull(sales, "sales");
         this.shopId = Objects.requireNonNull(shopId, "shopId");
@@ -161,14 +175,136 @@ final class SalesHistoryPanel extends JPanel {
                 if (request == generation) applyRead(this);
             }
         }.execute();
+        lookForUnfinished();
     }
 
     /**
-     * Lets the signed-in owner cancel a sale from its receipt. {@code onSaleChanged} runs once a sale was
-     * cancelled; it must also read this list again.
+     * Lets the signed-in owner cancel a sale from its receipt. {@code onSaleChanged} runs once a cancellation has a
+     * certain answer; it must also read this list again. {@code onNotice} runs when {@link #notice} changes.
+     * {@code bringToFront} shows this page, and says false if the till cannot be left now.
      */
-    void allowCancelling(UUID deviceId, UUID ownerId, Runnable onSaleChanged) {
-        details.allowCancelling(new SaleCancellation(sales, shopId, deviceId, ownerId)::send, onSaleChanged);
+    void allowCancelling(SaleCancellation cancellation, Runnable onSaleChanged, Runnable onNotice, BooleanSupplier bringToFront) {
+        this.cancellation = Objects.requireNonNull(cancellation, "cancellation");
+        this.onSaleChanged = Objects.requireNonNull(onSaleChanged, "onSaleChanged");
+        this.onNotice = Objects.requireNonNull(onNotice, "onNotice");
+        this.bringToFront = Objects.requireNonNull(bringToFront, "bringToFront");
+        details.allowCancelling(cancellation, () -> looks++, this::cancellationAnswered);
+    }
+
+    /** What to say about a cancellation left unfinished, or null. The till shows it too. */
+    NoticeBar.Notice notice() { return notice; }
+
+    /** Looks for a cancellation an earlier run left on the disk. For the owner only. It never sends anything. */
+    void lookForUnfinished() {
+        if (cancellation == null || details.isBusy()) return;       // the answer on its way decides
+        long look = ++looks;
+        activeWorkers++;
+        new SwingWorker<SaleCancellation.Recovery, Void>() {
+            @Override protected SaleCancellation.Recovery doInBackground() { return cancellation.recover(); }
+
+            @Override protected void done() {
+                activeWorkers--;
+                if (look != looks) return;
+                try {
+                    applyRecovery(get());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException failure) {
+                    applyRecovery(new SaleCancellation.Recovery.Unchecked(failure));
+                }
+            }
+        }.execute();
+    }
+
+    private void applyRecovery(SaleCancellation.Recovery recovery) {
+        switch (recovery) {
+            case SaleCancellation.Recovery.Nothing nothing -> {
+                details.showWaiting(null);
+                if (!noticeIsNews) setNotice(null, false);
+            }
+            case SaleCancellation.Recovery.Unfinished unfinished -> {
+                details.showWaiting(unfinished.request());
+                setNotice(unfinishedNotice(unfinished.request()), false);
+            }
+            case SaleCancellation.Recovery.Finished finished -> {
+                details.showWaiting(null);
+                Sale sale = finished.sale().sale();
+                setNotice(finished.byThisRequest()
+                        ? receiptNotice(FeedbackStrip.Tone.SUCCESS, t("sales.cancel.notice.finished",
+                                sale.receiptNumber(), money.format(sale.totalAmount())), finished.sale())
+                        : receiptNotice(FeedbackStrip.Tone.INFO, t("sales.cancel.notice.already", sale.receiptNumber()), finished.sale()), true);
+            }
+            case SaleCancellation.Recovery.Unchecked unchecked -> {
+                LOG.log(Level.WARNING, "An unfinished cancellation could not be checked", unchecked.cause());
+                if (details.waiting() == null) {
+                    setNotice(new NoticeBar.Notice(FeedbackStrip.Tone.WARNING, t("sales.cancel.notice.unchecked"), null, null), false);
+                }
+            }
+            case SaleCancellation.Recovery.Damaged damaged -> {
+                LOG.log(Level.WARNING, damaged.cause(), () -> "Unfinished cancellation file unusable: " + damaged.file());
+                details.showWaiting(null);
+                setNotice(new NoticeBar.Notice(FeedbackStrip.Tone.ERROR, t("sales.cancel.notice.damaged", damaged.file().getFileName()),
+                        t("sales.setAside"), this::setAsideDamagedFile), false);
+            }
+            case SaleCancellation.Recovery.Busy busy -> { }          // the next look will tell
+        }
+    }
+
+    /** After every answer: an uncertain one waits on the disk, and the list and the till read the others again. */
+    private void cancellationAnswered(SaleCancellation.Outcome outcome) {
+        looks++;
+        if (details.waiting() != null) setNotice(unfinishedNotice(details.waiting()), false);
+        else if (!noticeIsNews) setNotice(null, false);
+        switch (outcome) {
+            case SaleCancellation.Outcome.Uncertain unknown -> { }
+            case SaleCancellation.Outcome.NotCancelled failed -> {
+                if (failed.why() == SaleCancellation.Why.ANOTHER_WAITING) lookForUnfinished();      // to show which one
+            }
+            default -> onSaleChanged.run();
+        }
+    }
+
+    private NoticeBar.Notice unfinishedNotice(SaleCancellation.Request request) {
+        return receiptNotice(FeedbackStrip.Tone.WARNING,
+                t("sales.cancel.notice.unfinished", request.sale().sale().receiptNumber()), request.sale());
+    }
+
+    private NoticeBar.Notice receiptNotice(FeedbackStrip.Tone tone, String text, SaleState state) {
+        return new NoticeBar.Notice(tone, text, t("sales.cancel.notice.open"), () -> {
+            if (!bringToFront.getAsBoolean()) return;
+            if (noticeIsNews) setNotice(null, false);               // it has been read
+            openReceipt(state);
+        });
+    }
+
+    private void setNotice(NoticeBar.Notice next, boolean news) {
+        notice = next;
+        noticeIsNews = news;
+        noticeBar.show(next);
+        onNotice.run();
+    }
+
+    private void setAsideDamagedFile() {
+        looks++;
+        setNotice(null, false);                                     // one click is enough
+        activeWorkers++;
+        new SwingWorker<Path, Void>() {
+            @Override protected Path doInBackground() throws Exception { return cancellation.setAside(); }
+
+            @Override protected void done() {
+                activeWorkers--;
+                try {
+                    setNotice(new NoticeBar.Notice(FeedbackStrip.Tone.SUCCESS,
+                            t("sales.cancel.notice.setAside", get().getFileName()), null, null), true);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException failure) {
+                    LOG.log(Level.WARNING, "Could not set the unfinished cancellation aside", failure);
+                    setNotice(new NoticeBar.Notice(FeedbackStrip.Tone.ERROR, t("sales.setAside.failed"),
+                            t("sales.setAside"), SalesHistoryPanel.this::setAsideDamagedFile), false);
+                }
+            }
+        }.execute();
     }
 
     /** True while leaving would lose a cancellation being written or sent. */
@@ -191,7 +327,11 @@ final class SalesHistoryPanel extends JPanel {
     private void openSelected() {
         int row = table.getSelectedRow();
         if (showingDetails || row < 0 || row >= visible.size()) return;
-        SaleState state = visible.get(row);
+        openReceipt(visible.get(row));
+    }
+
+    /** Shows one sale's receipt, even one that the filters hide from the list. */
+    private void openReceipt(SaleState state) {
         selectedSale = state.sale().id();
         details.show(state);
         showingDetails = true;
@@ -357,7 +497,10 @@ final class SalesHistoryPanel extends JPanel {
         card.add(bottom, BorderLayout.SOUTH);
 
         JPanel body = CatalogStyle.panel(new BorderLayout(0, 10));
-        body.add(CatalogStyle.feedback(pending, FeedbackStrip.Tone.WARNING), BorderLayout.NORTH);
+        JPanel notices = CatalogStyle.panel(new BorderLayout(0, 8));
+        notices.add(noticeBar, BorderLayout.NORTH);
+        notices.add(CatalogStyle.feedback(pending, FeedbackStrip.Tone.WARNING), BorderLayout.CENTER);
+        body.add(notices, BorderLayout.NORTH);
         body.add(card, BorderLayout.CENTER);
         return body;
     }

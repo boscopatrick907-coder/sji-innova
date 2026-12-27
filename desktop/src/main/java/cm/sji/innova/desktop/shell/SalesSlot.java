@@ -3,6 +3,7 @@ package cm.sji.innova.desktop.shell;
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.core.persistence.SqliteProductFamilyRepository;
 import cm.sji.innova.core.product.ProductFamilyService;
+import cm.sji.innova.desktop.sales.PendingCancellationStore;
 import cm.sji.innova.desktop.sales.PendingCheckoutStore;
 import cm.sji.innova.desktop.sales.SalesPanel;
 
@@ -17,7 +18,9 @@ public final class SalesSlot {
                 context.shopId(), context.deviceId(),
                 new PendingCheckoutStore(context.location().pendingCheckoutFile()), messages.bundle());
         // A cancellation names the person who made it, so it needs a signed-in owner.
-        if (context.user() != null && context.canManage()) panel.allowCancelling(context.user().id());
+        if (context.user() != null && context.canManage()) {
+            panel.allowCancelling(context.user().id(), new PendingCancellationStore(context.location().pendingCancellationFile()));
+        }
         return panel;
     }
 }

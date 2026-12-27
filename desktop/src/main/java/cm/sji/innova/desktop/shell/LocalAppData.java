@@ -25,6 +25,9 @@ public record LocalAppData(Path directory) {
     /** A cash sale waiting for confirmation, so it survives a restart. Usually absent. */
     public Path pendingCheckoutFile() { return directory.resolve("pending-checkout.txt"); }
 
+    /** A cancelled sale waiting for confirmation, so it survives a restart (C2). Usually absent. */
+    public Path pendingCancellationFile() { return directory.resolve("pending-cancellation.properties"); }
+
     public Path logDirectory() { return directory.resolve("logs"); }
 
     /** The folder used when the user did not choose one. */

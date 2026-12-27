@@ -97,6 +97,7 @@ public final class SalesPanel extends JPanel {
 
     private record Loaded(Recovery recovery, Snapshot snapshot, Exception failure) { }
 
+    private final SaleService sales;
     private final ProductService products;
     private final ProductFamilyService families;
     private final StockService stock;
@@ -134,6 +135,7 @@ public final class SalesPanel extends JPanel {
     private final JButton setAsideButton;
     private final JButton historyButton;
     private final SalesHistoryPanel history;
+    private final NoticeBar cancellationNotice = new NoticeBar("salesCancellation");
     private final CardLayout pages = new CardLayout();
 
     private PageState state = PageState.CHECKING;
@@ -156,6 +158,7 @@ public final class SalesPanel extends JPanel {
                       StockService stock, UUID shopId, UUID deviceId,
                       PendingCheckoutStore pendingStore, ResourceBundle messages) {
         setLayout(pages);
+        this.sales = Objects.requireNonNull(sales, "sales");
         this.products = Objects.requireNonNull(products, "products");
         this.families = Objects.requireNonNull(families, "families");
         this.stock = Objects.requireNonNull(stock, "stock");
@@ -202,7 +205,8 @@ public final class SalesPanel extends JPanel {
         c.gridx=0;c.weightx=.54;c.insets=new java.awt.Insets(0,0,0,14);areas.add(picker,c);
         cartCard=cart;cartHost=CatalogStyle.panel(new BorderLayout());cartHost.add(cart,BorderLayout.NORTH);
         c.gridx=1;c.weightx=.46;c.insets=new java.awt.Insets(0,0,0,0);areas.add(cartHost,c);
-        JPanel checkoutPage=CatalogStyle.panel(new BorderLayout(0,10));checkoutPage.add(header,BorderLayout.NORTH);checkoutPage.add(areas,BorderLayout.CENTER);
+        JPanel checkoutPage=CatalogStyle.panel(new BorderLayout(0,10));JPanel top=CatalogStyle.panel(new BorderLayout(0,10));top.add(header,BorderLayout.NORTH);top.add(cancellationNotice,BorderLayout.CENTER);
+        checkoutPage.add(top,BorderLayout.NORTH);checkoutPage.add(areas,BorderLayout.CENTER);
         add(checkoutPage,CHECKOUT_PAGE);
         add(history,HISTORY_PAGE);
         connectControls();
@@ -213,7 +217,8 @@ public final class SalesPanel extends JPanel {
 
     /** Reads products and stock again, and on first opening looks for an unfinished sale. */
     public void reload() {
-        if (showingHistory) history.reload();
+        if (showingHistory) history.reload();       // which also looks for an unfinished cancellation
+        else history.lookForUnfinished();
         long request = ++generation;
         // A damaged file is looked at again each time, in case someone has fixed or moved it.
         boolean recover = needsRecovery || state == PageState.DAMAGED;
@@ -256,10 +261,14 @@ public final class SalesPanel extends JPanel {
 
     /**
      * Lets the signed-in owner cancel a saved sale from its receipt. Without this call, and so for a cashier,
-     * there is no such button. The core refuses a cashier in any case.
+     * there is no such button. The core refuses a cashier in any case. {@code waiting} keeps the request on the
+     * disk until its answer is certain; one left by an earlier run is shown at the top of both pages (C2).
      */
-    public void allowCancelling(UUID ownerId) {
-        history.allowCancelling(deviceId, ownerId, this::reload);   // the stock shown at the till changes too
+    public void allowCancelling(UUID ownerId, PendingCancellationStore waiting) {
+        history.allowCancelling(new SaleCancellation(sales, waiting, shopId, deviceId, ownerId),
+                this::reload,                                       // the stock shown at the till changes too
+                () -> cancellationNotice.show(history.notice()),
+                () -> { if (!showingHistory) openHistory(); return showingHistory; });
     }
 
     /** For tests: true while a background step is still running. */

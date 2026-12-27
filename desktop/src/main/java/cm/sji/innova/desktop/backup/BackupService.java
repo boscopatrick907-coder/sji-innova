@@ -51,7 +51,7 @@ import java.util.zip.ZipOutputStream;
  * {@code docs/design/BACKUP_RESTORE.md}. File and database work: never call it on the Swing event thread.
  *
  * <ol>
- *   <li>Enters exclusive folder maintenance (OFF-03a1), which also holds the stock, checkout and import
+ *   <li>Enters exclusive folder maintenance (OFF-03a1), which also holds the stock, checkout, cancellation and import
  *       leases, then checks under that hold that no request is saved and every set-aside file has a
  *       decision (OFF-03a2).</li>
  *   <li>Snapshots the database with SQLite {@code VACUUM INTO} through maintenance's own connection, and
@@ -71,7 +71,8 @@ public final class BackupService {
     public static final String LAST_BACKUP = "last-backup.properties";
     /** Requests saved before submission. While one exists, its operation's result is unknown. */
     static final List<String> SAVED_REQUESTS = List.of("pending-stock-receipt.properties",
-            "pending-stock-adjustment.properties", "pending-checkout.txt", "pending-csv.properties");
+            "pending-stock-adjustment.properties", "pending-checkout.txt", "pending-cancellation.properties",
+            "pending-csv.properties");
     private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss");
     private static final Duration DRAIN = Duration.ofSeconds(30);
 

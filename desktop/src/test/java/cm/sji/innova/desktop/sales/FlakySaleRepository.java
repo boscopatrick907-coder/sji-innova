@@ -28,6 +28,8 @@ final class FlakySaleRepository implements SaleRepository {
     final List<VoidSaleRequest> voids = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     volatile boolean failBeforeVoiding;
     volatile boolean failAfterVoiding;
+    /** When set, runs once just before a cancellation reaches the database. */
+    volatile Callable<?> beforeVoiding;
     /** While set, one sale's state cannot be read. */
     volatile boolean failReadingState;
     /** When set, runs once just after a sale is really saved, before the answer goes back. */
@@ -73,6 +75,15 @@ final class FlakySaleRepository implements SaleRepository {
     @Override public VoidSaleResult voidSale(VoidSaleRequest request) throws SQLException {
         if (javax.swing.SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("A cancellation on the Swing thread");
         voids.add(request);
+        Callable<?> hook = beforeVoiding;
+        if (hook != null) {
+            beforeVoiding = null;
+            try {
+                hook.call();
+            } catch (Exception failure) {
+                throw new SQLException("The test's before-cancelling step failed", failure);
+            }
+        }
         if (failBeforeVoiding) {
             failBeforeVoiding = false;
             throw new SQLException("Simulated failure before cancelling");
