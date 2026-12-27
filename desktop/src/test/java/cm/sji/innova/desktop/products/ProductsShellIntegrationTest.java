@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.products;
 
+import cm.sji.innova.desktop.BackgroundWork;
 import cm.sji.innova.core.product.*;
 import cm.sji.innova.desktop.catalog.*;
 import cm.sji.innova.desktop.shell.*;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Saves through the actual visible catalog form and reopens the same shop. */
 class ProductsShellIntegrationTest {
     @TempDir Path directory;
+
+    @AfterEach void letTheWindowFinish() throws Exception { BackgroundWork.finish(); }
     static <T extends Component> T find(Component root,Class<T> type,String name) {
         if(type.isInstance(root)&&(name==null||name.equals(root.getName())))return type.cast(root);
         if(root instanceof Container c)for(var child:c.getComponents()){T found=find(child,type,name);if(found!=null)return found;}

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cm.sji.innova.core.product.Product;
+import cm.sji.innova.desktop.BackgroundWork;
 import cm.sji.innova.desktop.shell.AppContext;
 import cm.sji.innova.desktop.shell.AppContextLoader;
 import cm.sji.innova.desktop.shell.LocalAppData;
@@ -27,12 +28,15 @@ import javax.swing.JList;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The real start-up, the real shell and the real data folder, in a temporary folder. */
 class SalesShellIntegrationTest {
     @TempDir Path directory;
+
+    @AfterEach void letTheWindowFinish() throws Exception { BackgroundWork.finish(); }
 
     private static <T> T edt(Supplier<T> work) throws Exception {
         AtomicReference<T> result = new AtomicReference<>();
