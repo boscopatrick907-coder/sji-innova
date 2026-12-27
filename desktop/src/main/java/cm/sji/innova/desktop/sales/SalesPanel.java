@@ -251,7 +251,15 @@ public final class SalesPanel extends JPanel {
     /** A basket, a confirmation or a save would be lost by leaving. An uncertain sale is not: it is on disk. */
     public boolean hasOpenWork() {
         return state == PageState.CONFIRMING || state == PageState.SENDING
-                || state == PageState.EDITING && !basket.isEmpty();
+                || state == PageState.EDITING && !basket.isEmpty() || history.hasOpenWork();
+    }
+
+    /**
+     * Lets the signed-in owner cancel a saved sale from its receipt. Without this call, and so for a cashier,
+     * there is no such button. The core refuses a cashier in any case.
+     */
+    public void allowCancelling(UUID ownerId) {
+        history.allowCancelling(deviceId, ownerId, this::reload);   // the stock shown at the till changes too
     }
 
     /** For tests: true while a background step is still running. */

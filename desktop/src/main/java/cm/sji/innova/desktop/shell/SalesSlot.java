@@ -13,8 +13,11 @@ public final class SalesSlot {
     public static SalesPanel create(AppContext context, Messages messages) {
         var families = new ProductFamilyService(new SqliteProductFamilyRepository(
                 new SqliteDatabase(context.location().databaseFile())), context.products());
-        return new SalesPanel(context.sales(), context.products(), families, context.stock(),
+        SalesPanel panel = new SalesPanel(context.sales(), context.products(), families, context.stock(),
                 context.shopId(), context.deviceId(),
                 new PendingCheckoutStore(context.location().pendingCheckoutFile()), messages.bundle());
+        // A cancellation names the person who made it, so it needs a signed-in owner.
+        if (context.user() != null && context.canManage()) panel.allowCancelling(context.user().id());
+        return panel;
     }
 }
