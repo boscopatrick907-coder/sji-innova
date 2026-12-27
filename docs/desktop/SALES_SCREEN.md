@@ -93,7 +93,7 @@ this shop's all count as damage. A future format must use a new `format` number.
   A competing active checkout is blocked; a different pending request cannot be overwritten.
   This is local-filesystem coordination, not multi-device/cloud synchronization.
 - Stock in the screen is guidance. The database makes the final decision when the sale is saved.
-- No void, receipt printing, Mobile Money, credit, discount, tax or sync, by design. [Sign-in](SIGN_IN.md) names the seller.
+- No receipt printing, Mobile Money, credit, partial return, discount, tax or sync yet. [Sign-in](SIGN_IN.md) names the seller.
 
 ## Code map
 
@@ -110,6 +110,8 @@ Everything is in `desktop/src/main/java/cm/sji/innova/desktop/sales/`.
 | `SaleHistoryFilter` | Sorting and filtering saved sales, with no screen code |
 | `SalesHistoryPanel` | The saved sales page, shown inside `SalesPanel` |
 | `SaleDetailsPanel` | One saved receipt, shown inside `SalesHistoryPanel` |
+| `SaleCancellation` | Sends one cancellation and finds out what really happened, with no screen code |
+| `CancelSalePanel` | The question at the bottom of the owner's receipt |
 
 `shell/SalesSlot` builds the panel from `AppContext`. The panel reads nothing until it is opened, and it
 reads products and stock again each time it is opened.
@@ -121,8 +123,8 @@ reads products and stock again each time it is opened.
 returns to the checkout. Both are pages of the same `SalesPanel`, so going there only swaps what is shown:
 the basket, a waiting cash confirmation and an unfinished sale stay exactly as they were.
 
-- **It only reads.** `SalesHistoryPanel` calls `SaleService.listSaleStates` in a background thread. It never
-  changes a sale, the stock or `pending-checkout.txt`.
+- **The list only reads.** `SalesHistoryPanel` calls `SaleService.listSaleStates` in a background thread. It never
+  changes a sale or `pending-checkout.txt`. Only a cancellation, below, changes the stock.
 - **Effective status.** Each row shows Payée or Annulée in words, from `SaleState`. A cancelled sale keeps its row.
 - **Order.** Newest first; two sales saved at the same instant are ordered by their ID, so the order never
   changes between reads. The sort works on a copy of what the service returned.
@@ -156,12 +158,50 @@ dates and selected sale, and **Retour à la caisse** from there finds the basket
   the reference the product had when it was sold.
 - **Cancelled sales** say Annulée, with a notice giving the cancellation date and the reason exactly as it
   was recorded. The original lines and total stay on the page.
-- **It only reads.** The receipt uses the sale already read for the list, so opening it makes no new
+- **Opening it only reads.** The receipt uses the sale already read for the list, so opening it makes no new
   database call and writes nothing.
 - **Reads while it is open.** If the history is read again while a receipt is open, for example when you
   come back to Ventes from another screen, the receipt shows the newer read of the same sale, such as a
   cancellation made meanwhile. If that read
   fails, the receipt stays on screen, and the list shows the failure on the way back.
+
+## Cancel a sale (C1)
+
+The owner opens a receipt and clicks **Annuler la vente**. The question opens on the page, not in a pop-up. It
+gives the receipt number, what goes back into stock (the first three lines, then how many more), and the amount to
+give back. A **reason is required**, 200 characters at most.
+
+![The question, 960×600](images/sale-cancel-question-960-fr.png)
+
+![After the cancellation, 960×600](images/sale-cancel-done-960-fr.png)
+
+| What happens | What the owner sees | Stock |
+| --- | --- | --- |
+| The sale is cancelled | *Annulée*, the reason, and the amount to give back | Back once |
+| The reason is missing or too long | What to correct; nothing is sent | Unchanged |
+| Another window had already cancelled it | A clear message, with the first reason | Not changed again |
+| Nothing was saved | Try again, with the same operation ID | Unchanged |
+| No certain answer | **Réessayer** sends exactly the same request; the reason is locked | Never twice |
+
+- **Only the owner.** `SalesSlot` allows it for a signed-in owner (`AppContext.canManage()`), and the record names that
+  person (`AppContext.user().id()`). A cashier's page does not contain the button, and `StaffPermissions` refuses a
+  cashier in any case.
+- **Once.** The operation ID is chosen when the question opens, before anything is sent, and every try uses it. The
+  database recognises a repeat, and accepts one cancellation for each sale. While a request is on its way, nothing on
+  the page can be clicked.
+- **After a failure, the saved sale decides.** `SaleCancellation` reads it again and says cancelled, not cancelled, or
+  uncertain. It never guesses.
+- **Nothing is deleted.** The core adds a `voided` event, the stock movements and an audit record in one transaction.
+  A product archived since the sale is on sale again.
+- **Around it.** The history keeps its filters and selected sale. The till reads the stock again. *Changer* is refused
+  while a question is open. Escape closes the question first, then goes back. In the smallest window, the list of items
+  is hidden while the question leaves no room for one line.
+
+**Tests:** `CancelSaleTest` (17) on a real database with the core's permissions, and `CancelSaleSignInTest` (2) through the
+real window, as the owner and as a cashier.
+
+**Not yet:** if the computer stops between "saved" and the answer, the receipt tells the truth after a restart, but
+nothing reminds the owner that a cancellation was on its way. That is C2.
 
 ## Review correction — pending checkout ownership
 

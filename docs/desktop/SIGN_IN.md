@@ -10,7 +10,7 @@ already in the shop do not change.
 | See buying prices | yes | no |
 | Add, edit, archive or import products; change photos | yes | no |
 | Correct stock, change minimums | yes | no |
-| Cancel a sale | yes (screen still to build) | no |
+| Cancel a sale | yes, from its receipt | no |
 | Backups, restore, staff | yes | no |
 
 A cashier may change a price inside the basket, because bargaining is normal. The receipt keeps the price charged.

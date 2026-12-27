@@ -4,7 +4,7 @@
 
 Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details are below.
 
-- [ ] **C1** Button to cancel a sale — start now
+- [x] **C1** Button to cancel a sale
 - [ ] **C2** A cancellation survives a power cut
 - [ ] **C3** Choose cash, Mobile Money or credit at checkout *(wait for Willy's W1)*
 - [ ] **P4** Final test and rehearsals, with everyone
