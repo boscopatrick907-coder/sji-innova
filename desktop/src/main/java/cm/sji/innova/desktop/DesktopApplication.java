@@ -11,16 +11,21 @@ import cm.sji.innova.desktop.shell.ShellPanel;
 import cm.sji.innova.desktop.shell.StartupOptions;
 import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.GraphicsEnvironment;
+import java.awt.Image;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
+import javax.swing.ImageIcon;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
@@ -80,6 +85,7 @@ public final class DesktopApplication {
             JFrame frame = new JFrame(messages.get("app.title"));
             ShellPanel shell = new ShellPanel(messages, location,
                     () -> openShop(location), () -> System.exit(0));
+            frame.setIconImages(icons());
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setContentPane(shell);
             frame.setSize(1100, 720);
@@ -102,6 +108,10 @@ public final class DesktopApplication {
             if (!context.products().list(context.shopId()).isEmpty()) {
                 throw new IllegalStateException("A fresh database must not contain demo products");
             }
+            // A packaged Cella brings its own Java. Without the language data, French dates and amounts would be wrong.
+            String month = java.time.LocalDate.of(2026, 12, 1).format(DateTimeFormatter.ofPattern("MMMM", Locale.FRENCH));
+            if (!"décembre".equals(month)) throw new IllegalStateException("This Java has no French language data: " + month);
+            if (icons().stream().anyMatch(icon -> icon.getWidth(null) <= 0)) throw new IllegalStateException("An icon is missing");
             Messages messages = Messages.load(Locale.ENGLISH);
             AtomicReference<CompletionStage<Void>> productsReady = new AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
@@ -121,6 +131,13 @@ public final class DesktopApplication {
         } finally {
             deleteQuietly(temporary);
         }
+    }
+
+    /** The picture in the title bar and the taskbar, in the sizes Windows asks for. */
+    static List<Image> icons() {
+        return Stream.of(16, 32, 48, 256)
+                .map(size -> new ImageIcon(DesktopApplication.class.getResource("icon/cella-" + size + ".png")).getImage())
+                .toList();
     }
 
     private static void setUpLookAndFeel() {

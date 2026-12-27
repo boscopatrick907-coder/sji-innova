@@ -85,7 +85,8 @@ Add your Windows version, screen size and a screenshot of any problem. Send prob
 
 ```text
               Boutique Awa
-Reçu R-2026-0001        26/12/2026 15:12
+Reçu REC-20261227-4F1C22A09B7E
+27/12/2026 15:12
 ------------------------------------------
 Riz parfumé 5 kg
   2 x 4 500                    9 000 FCFA
