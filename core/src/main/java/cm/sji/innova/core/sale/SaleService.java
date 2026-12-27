@@ -26,11 +26,19 @@ public final class SaleService {
 
     public SaleResult makeCashSale(UUID saleId, UUID shopId, UUID deviceId,
                                   String receiptNumber, List<SaleItemRequest> itemRequests) throws SQLException {
-        CashSaleRequest request = new CashSaleRequest(saleId, shopId, deviceId, receiptNumber, itemRequests);
+        return makeSale(saleId, shopId, deviceId, receiptNumber, itemRequests, new Payment.Cash());
+    }
+
+    public SaleResult makeSale(UUID saleId, UUID shopId, UUID deviceId, String receiptNumber,
+                               List<SaleItemRequest> itemRequests, Payment payment) throws SQLException {
+        SaleCheckoutRequest request = new SaleCheckoutRequest(saleId, shopId, deviceId, receiptNumber, itemRequests, payment);
         // Resolve retries from their saved snapshots, before consulting today's catalog prices.
         Optional<Sale> stored = saleRepository.findById(shopId, saleId);
         if (stored.isPresent()) {
-            request.requireMatches(stored.get());
+            Payment storedPayment = saleRepository.findPayment(shopId, saleId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Saved sale has incomplete payment details and cannot be safely retried"));
+            request.requireMatches(stored.get(), storedPayment);
             return new SaleResult(stored.get(), true);
         }
 
@@ -56,12 +64,18 @@ public final class SaleService {
                     prod.unit(), req.quantityMilli(), unitPrice, subtotal));
         }
 
-        Sale sale = new Sale(saleId, shopId, request.receiptNumber(), deviceId, PaymentMethod.CASH, totalAmount, Instant.now(), items);
+        Sale sale = new Sale(saleId, shopId, request.receiptNumber(), deviceId,
+                payment.method(), totalAmount, Instant.now(), items);
         return saleRepository.recordSale(sale, request);
     }
 
     public VoidSaleResult voidCashSale(UUID operationId, UUID shopId, UUID saleId,
                                        UUID deviceId, UUID performedBy, String reason) throws SQLException {
+        return voidSale(operationId, shopId, saleId, deviceId, performedBy, reason);
+    }
+
+    public VoidSaleResult voidSale(UUID operationId, UUID shopId, UUID saleId,
+                                   UUID deviceId, UUID performedBy, String reason) throws SQLException {
         VoidSaleRequest request = new VoidSaleRequest(operationId, shopId, saleId, deviceId, performedBy, reason);
         return saleRepository.voidSale(request);
     }

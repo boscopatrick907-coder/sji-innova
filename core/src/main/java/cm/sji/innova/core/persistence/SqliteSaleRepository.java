@@ -21,12 +21,18 @@ public final class SqliteSaleRepository implements SaleRepository {
 
     @Override
     public SaleResult recordSale(Sale sale) throws SQLException {
-        return recordSale(sale, CashSaleRequest.fromSale(sale));
+        return recordSale(sale, SaleCheckoutRequest.fromSale(sale));
     }
 
     @Override
     public SaleResult recordSale(Sale sale, CashSaleRequest request) throws SQLException {
-        request.requireMatches(sale);
+        return recordSale(sale, new SaleCheckoutRequest(request.saleId(), request.shopId(), request.deviceId(),
+                request.receiptNumber(), request.items(), new Payment.Cash()));
+    }
+
+    @Override
+    public SaleResult recordSale(Sale sale, SaleCheckoutRequest request) throws SQLException {
+        request.requireMatches(sale, request.payment());
         try (Connection connection = database.open()) {
             try (Statement statement = connection.createStatement()) {
                 // Use SQL-managed transactions consistently, as in the stock repository.
@@ -39,13 +45,19 @@ public final class SqliteSaleRepository implements SaleRepository {
                         if (rs.next()) {
                             Optional<Sale> existing = loadSale(connection, sale.shopId(), sale.id());
                             if (existing.isPresent()) {
-                                request.requireMatches(existing.get());
+                                Payment existingPayment = loadPayment(connection, sale.shopId(), sale.id())
+                                        .orElseThrow(() -> new SQLException("Saved legacy sale has incomplete payment details and cannot be safely retried"));
+                                request.requireMatches(existing.get(), existingPayment);
                                 statement.execute("COMMIT");
                                 return new SaleResult(existing.get(), true);
                             }
                             throw new IllegalArgumentException("Sale ID was already used with different checkout details");
                         }
                     }
+                }
+
+                if (request.payment() instanceof Payment.Credit credit) {
+                    SqliteCustomerRepository.requireCustomer(connection, sale.shopId(), credit.customerId());
                 }
 
                 // Process each item: verify product, check stock, record movement, decrement stock
@@ -125,6 +137,25 @@ public final class SqliteSaleRepository implements SaleRepository {
                     saleStmt.executeUpdate();
                 }
 
+                try (PreparedStatement paymentStmt = connection.prepareStatement("""
+                        INSERT INTO sale_payments (sale_id, shop_id, customer_id, momo_reference)
+                        VALUES (?, ?, ?, ?)
+                        """)) {
+                    paymentStmt.setString(1, sale.id().toString());
+                    paymentStmt.setString(2, sale.shopId().toString());
+                    if (request.payment() instanceof Payment.Credit credit) {
+                        paymentStmt.setString(3, credit.customerId().toString());
+                        paymentStmt.setString(4, null);
+                    } else if (request.payment() instanceof Payment.Momo momo) {
+                        paymentStmt.setString(3, null);
+                        paymentStmt.setString(4, momo.reference());
+                    } else {
+                        paymentStmt.setString(3, null);
+                        paymentStmt.setString(4, null);
+                    }
+                    paymentStmt.executeUpdate();
+                }
+
                 // Insert sale items
                 try (PreparedStatement itemStmt = connection.prepareStatement("""
                         INSERT INTO sale_items (id, sale_id, product_id, product_reference, product_name, unit, quantity_milli, unit_price, subtotal)
@@ -176,6 +207,15 @@ public final class SqliteSaleRepository implements SaleRepository {
     }
 
     @Override
+    public Optional<Payment> findPayment(UUID shopId, UUID saleId) throws SQLException {
+        Objects.requireNonNull(shopId, "shopId");
+        Objects.requireNonNull(saleId, "saleId");
+        try (var connection = database.open()) {
+            return loadPayment(connection, shopId, saleId);
+        }
+    }
+
+    @Override
     public VoidSaleResult voidSale(VoidSaleRequest request) throws SQLException {
         Objects.requireNonNull(request, "request");
         try (Connection connection = database.open()) {
@@ -207,8 +247,13 @@ public final class SqliteSaleRepository implements SaleRepository {
                 // 2. Verify sale ownership/type and that no successful void already exists
                 Sale sale = loadSale(connection, request.shopId(), request.saleId())
                         .orElseThrow(() -> new IllegalArgumentException("Sale not found in this shop: " + request.saleId()));
-                if (sale.paymentMethod() != PaymentMethod.CASH) {
-                    throw new IllegalArgumentException("Only cash sales can be voided: " + sale.paymentMethod());
+                if (sale.paymentMethod() == PaymentMethod.CREDIT) {
+                    UUID customerId = creditCustomer(connection, request.shopId(), request.saleId())
+                            .orElseThrow(() -> new SQLException("Credit sale is missing its customer"));
+                    long currentDebt = SqliteCustomerRepository.balanceInConnection(connection, request.shopId(), customerId);
+                    if (currentDebt < sale.totalAmount()) {
+                        throw new IllegalStateException("Cannot cancel this credit sale because repayments would exceed the remaining debt");
+                    }
                 }
 
                 try (PreparedStatement voidCheck = connection.prepareStatement("""
@@ -655,6 +700,39 @@ public final class SqliteSaleRepository implements SaleRepository {
             }
         }
         return sb.append('"').toString();
+    }
+
+    private Optional<Payment> loadPayment(Connection connection, UUID shopId, UUID saleId) throws SQLException {
+        try (PreparedStatement query = connection.prepareStatement("""
+                SELECT s.payment_method, p.customer_id, p.momo_reference, p.legacy_details_missing
+                FROM sales s JOIN sale_payments p ON p.shop_id = s.shop_id AND p.sale_id = s.id
+                WHERE s.shop_id = ? AND s.id = ?
+                """)) {
+            query.setString(1, shopId.toString());
+            query.setString(2, saleId.toString());
+            try (ResultSet rows = query.executeQuery()) {
+                if (!rows.next()) return Optional.empty();
+                if (rows.getInt("legacy_details_missing") != 0) return Optional.empty();
+                return switch (PaymentMethod.fromCode(rows.getString("payment_method"))) {
+                    case CASH -> Optional.of(new Payment.Cash());
+                    case MOMO -> Optional.of(new Payment.Momo(rows.getString("momo_reference")));
+                    case CREDIT -> Optional.of(new Payment.Credit(UUID.fromString(rows.getString("customer_id"))));
+                };
+            }
+        }
+    }
+
+    private Optional<UUID> creditCustomer(Connection connection, UUID shopId, UUID saleId) throws SQLException {
+        try (PreparedStatement query = connection.prepareStatement("""
+                SELECT customer_id FROM sale_payments WHERE shop_id = ? AND sale_id = ?
+                """)) {
+            query.setString(1, shopId.toString());
+            query.setString(2, saleId.toString());
+            try (ResultSet rows = query.executeQuery()) {
+                if (!rows.next() || rows.getString("customer_id") == null) return Optional.empty();
+                return Optional.of(UUID.fromString(rows.getString("customer_id")));
+            }
+        }
     }
 
     private Optional<Sale> loadSale(Connection connection, UUID shopId, UUID saleId) throws SQLException {

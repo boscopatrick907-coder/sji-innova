@@ -307,6 +307,13 @@ class ProductImportStorageTest {
                 """);
             stmt.execute("CREATE UNIQUE INDEX products_shop_id_id ON products(shop_id, id)");
             stmt.execute("CREATE TABLE product_reference_sequences (shop_id TEXT PRIMARY KEY, last_value INTEGER)");
+            stmt.execute("""
+                CREATE TABLE sales (
+                    id TEXT PRIMARY KEY NOT NULL, shop_id TEXT NOT NULL, receipt_number TEXT NOT NULL,
+                    device_id TEXT NOT NULL, payment_method TEXT NOT NULL, total_amount INTEGER NOT NULL,
+                    created_at TEXT NOT NULL, UNIQUE(shop_id, id)
+                )
+                """);
             // Every real database has had sale lines since schema 4; later upgrades rebuild them.
             stmt.execute("""
                 CREATE TABLE sale_items (

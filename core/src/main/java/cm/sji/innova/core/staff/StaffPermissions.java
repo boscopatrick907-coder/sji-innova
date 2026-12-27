@@ -1,5 +1,6 @@
 package cm.sji.innova.core.staff;
 
+import cm.sji.innova.core.customer.*;
 import cm.sji.innova.core.product.Product;
 import cm.sji.innova.core.product.ProductRepository;
 import cm.sji.innova.core.sale.*;
@@ -19,6 +20,10 @@ public final class StaffPermissions {
 
     private static void ownerOnly(StaffMember member, String action) {
         if (!member.isOwner()) throw new PermissionDeniedException(action);
+    }
+
+    private static void sameShop(StaffMember member, UUID shopId) {
+        if (!member.shopId().equals(shopId)) throw new IllegalArgumentException("Staff member cannot access another shop's records");
     }
 
     public static ProductRepository products(ProductRepository all, StaffMember member) {
@@ -70,21 +75,73 @@ public final class StaffPermissions {
 
     public static SaleRepository sales(SaleRepository all, StaffMember member) {
         return new SaleRepository() {
-            @Override public SaleResult recordSale(Sale sale) throws SQLException { return all.recordSale(sale); }
-            @Override public SaleResult recordSale(Sale sale, CashSaleRequest request) throws SQLException { return all.recordSale(sale, request); }
+            @Override public SaleResult recordSale(Sale sale) throws SQLException {
+                sameShop(member, sale.shopId());
+                return all.recordSale(sale);
+            }
+            @Override public SaleResult recordSale(Sale sale, CashSaleRequest request) throws SQLException {
+                sameShop(member, request.shopId());
+                return all.recordSale(sale, request);
+            }
+            @Override public SaleResult recordSale(Sale sale, SaleCheckoutRequest request) throws SQLException {
+                sameShop(member, request.shopId());
+                return all.recordSale(sale, request);
+            }
+            @Override public Optional<Payment> findPayment(UUID shopId, UUID saleId) throws SQLException {
+                sameShop(member, shopId);
+                return all.findPayment(shopId, saleId);
+            }
             @Override public VoidSaleResult voidSale(VoidSaleRequest request) throws SQLException {
+                sameShop(member, request.shopId());
                 ownerOnly(member, "cancel sales");
                 if (!request.performedBy().equals(member.id())) {
                     throw new IllegalArgumentException("A cancellation must name the person who is signed in");
                 }
                 return all.voidSale(request);
             }
-            @Override public Optional<Sale> findById(UUID shopId, UUID saleId) throws SQLException { return all.findById(shopId, saleId); }
-            @Override public List<Sale> listByShop(UUID shopId) throws SQLException { return all.listByShop(shopId); }
-            @Override public Optional<SaleState> findStateById(UUID shopId, UUID saleId) throws SQLException { return all.findStateById(shopId, saleId); }
-            @Override public List<SaleState> listStatesByShop(UUID shopId) throws SQLException { return all.listStatesByShop(shopId); }
-            @Override public List<SaleEvent> listEvents(UUID shopId, UUID saleId) throws SQLException { return all.listEvents(shopId, saleId); }
-            @Override public List<SaleAuditRecord> listAuditRecords(UUID shopId, UUID saleId) throws SQLException { return all.listAuditRecords(shopId, saleId); }
+            @Override public Optional<Sale> findById(UUID shopId, UUID saleId) throws SQLException { sameShop(member, shopId); return all.findById(shopId, saleId); }
+            @Override public List<Sale> listByShop(UUID shopId) throws SQLException { sameShop(member, shopId); return all.listByShop(shopId); }
+            @Override public Optional<SaleState> findStateById(UUID shopId, UUID saleId) throws SQLException { sameShop(member, shopId); return all.findStateById(shopId, saleId); }
+            @Override public List<SaleState> listStatesByShop(UUID shopId) throws SQLException { sameShop(member, shopId); return all.listStatesByShop(shopId); }
+            @Override public List<SaleEvent> listEvents(UUID shopId, UUID saleId) throws SQLException { sameShop(member, shopId); return all.listEvents(shopId, saleId); }
+            @Override public List<SaleAuditRecord> listAuditRecords(UUID shopId, UUID saleId) throws SQLException { sameShop(member, shopId); return all.listAuditRecords(shopId, saleId); }
+        };
+    }
+
+    public static CustomerRepository customers(CustomerRepository all, StaffMember member) {
+        return new CustomerRepository() {
+            @Override public Customer insert(Customer customer) throws SQLException {
+                sameShop(member, customer.shopId());
+                return all.insert(customer);
+            }
+            @Override public Customer update(Customer original, Customer edited) throws SQLException {
+                sameShop(member, original.shopId());
+                ownerOnly(member, "edit customers");
+                return all.update(original, edited);
+            }
+            @Override public List<Customer> list(UUID shopId) throws SQLException {
+                sameShop(member, shopId);
+                return all.list(shopId);
+            }
+            @Override public Optional<Customer> find(UUID shopId, UUID customerId) throws SQLException {
+                sameShop(member, shopId);
+                return all.find(shopId, customerId);
+            }
+            @Override public long balance(UUID shopId, UUID customerId) throws SQLException {
+                sameShop(member, shopId);
+                return all.balance(shopId, customerId);
+            }
+            @Override public List<CustomerHistoryEntry> history(UUID shopId, UUID customerId) throws SQLException {
+                sameShop(member, shopId);
+                return all.history(shopId, customerId);
+            }
+            @Override public RepaymentResult recordRepayment(DebtPayment payment) throws SQLException {
+                sameShop(member, payment.shopId());
+                if (!payment.performedBy().equals(member.id())) {
+                    throw new IllegalArgumentException("A repayment must name the person who is signed in");
+                }
+                return all.recordRepayment(payment);
+            }
         };
     }
 }

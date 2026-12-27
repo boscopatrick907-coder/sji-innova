@@ -32,14 +32,19 @@ public record CashSaleRequest(UUID saleId, UUID shopId, UUID deviceId, String re
                 && deviceId.equals(stored.deviceId()) && receiptNumber.equals(stored.receiptNumber())
                 && stored.paymentMethod() == PaymentMethod.CASH && items.size() == stored.items().size();
         if (!headerMatches) throw changedRequest();
+        requireLineItemsMatch(items, stored.items());
+    }
+
+    static void requireLineItemsMatch(List<SaleItemRequest> requests, List<SaleItem> storedItems) {
+        if (requests.size() != storedItems.size()) throw changedRequest();
         Map<Line, List<Long>> remaining = new HashMap<>();
-        for (var item : stored.items()) {
+        for (var item : storedItems) {
             remaining.computeIfAbsent(new Line(item.productId(), item.quantityMilli()), key -> new ArrayList<>())
                     .add(item.unitPrice());
         }
         // Match constrained (explicit-price) lines before unconstrained (catalog-price) lines.
         // This prevents duplicate product/quantity lines being matched greedily to the wrong price.
-        for (var item : items.stream().sorted(Comparator.comparing(i -> i.customUnitPrice() == null)).toList()) {
+        for (var item : requests.stream().sorted(Comparator.comparing(i -> i.customUnitPrice() == null)).toList()) {
             var prices = remaining.get(new Line(item.productId(), item.quantityMilli()));
             if (prices == null || prices.isEmpty()) throw changedRequest();
             if (item.customUnitPrice() == null) prices.removeLast();
