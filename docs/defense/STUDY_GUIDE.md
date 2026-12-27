@@ -65,8 +65,8 @@ Many small shops use paper or memory for stock, sales and debts, and internet an
 works without internet and survives power cuts. *(Add one true example from a shop owner you interviewed.)*
 
 **★ What is finished and what is not?**
-Finished: products, stock, cash sales, history, dashboard, logins, backup and restore. In progress: cancelling from the
-screen, credit, Mobile Money, printing, installer. Not started: cloud, phone dashboard, WhatsApp. *(Update this line.)*
+Finished: products, stock, cash sales and their cancellation, history, dashboard, logins, backup and restore. In progress:
+credit, Mobile Money, printing, installer. Not started: cloud, phone dashboard, WhatsApp. *(Update this line.)*
 
 **★ Did AI write your code?**
 Be honest. "We used AI coding agents for much of the code. We chose the problem, the rules and the priorities, divided

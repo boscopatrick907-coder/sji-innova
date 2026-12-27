@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.shell;
 
+import cm.sji.innova.desktop.BackgroundWork;
 import java.awt.*;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -8,6 +9,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.*;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Layout contracts for the supported smallest window and a wide desktop, with real startup. */
 class PageLayoutTest {
     @TempDir Path directory;
+
+    @AfterEach void letTheWindowFinish() throws Exception { BackgroundWork.finish(); }
     <T>T edt(Supplier<T> action)throws Exception{
         AtomicReference<T> value=new AtomicReference<>();SwingUtilities.invokeAndWait(()->value.set(action.get()));return value.get();
     }

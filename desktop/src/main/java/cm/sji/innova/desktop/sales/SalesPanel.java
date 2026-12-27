@@ -18,6 +18,7 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
@@ -38,6 +39,7 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -72,7 +74,7 @@ import javax.swing.text.JTextComponent;
  * <ul>
  *   <li>CHECKING: looking for a sale left unfinished by an earlier run; everything is locked,</li>
  *   <li>EDITING: the basket can be changed,</li>
- *   <li>CONFIRMING: waiting for the cashier to confirm the cash,</li>
+ *   <li>CONFIRMING: {@link PaymentPanel} asks if the cash was received, in the place of the products,</li>
  *   <li>SENDING: a background step is running; everything is locked, so a double-click does nothing,</li>
  *   <li>UNCERTAIN: no certain answer; the basket is locked until the sale is retried or cancelled,</li>
  *   <li>DAMAGED: the saved file cannot be read; no new sale until it is set aside.</li>
@@ -90,6 +92,8 @@ public final class SalesPanel extends JPanel {
     static final int COLUMN_PRICE = 4;
     private static final String CHECKOUT_PAGE = "checkout";
     private static final String HISTORY_PAGE = "history";
+    private static final String PRODUCTS_CARD = "products";
+    private static final String PAYMENT_CARD = "payment";
 
     /** One consistent picture of the shop, read in the background. */
     private record Snapshot(List<Product> products, Map<UUID, String> familyNames,
@@ -97,6 +101,7 @@ public final class SalesPanel extends JPanel {
 
     private record Loaded(Recovery recovery, Snapshot snapshot, Exception failure) { }
 
+    private final SaleService sales;
     private final ProductService products;
     private final ProductFamilyService families;
     private final StockService stock;
@@ -134,7 +139,11 @@ public final class SalesPanel extends JPanel {
     private final JButton setAsideButton;
     private final JButton historyButton;
     private final SalesHistoryPanel history;
+    private final NoticeBar cancellationNotice = new NoticeBar("salesCancellation");
     private final CardLayout pages = new CardLayout();
+    private final CardLayout leftCards = new CardLayout();
+    private final JPanel leftArea = CatalogStyle.panel(leftCards);      // the products, or the payment question
+    private final PaymentPanel payment;
 
     private PageState state = PageState.CHECKING;
     private PendingCheckout draft;              // the sale being sent; kept until the answer is certain
@@ -151,11 +160,16 @@ public final class SalesPanel extends JPanel {
     private long generation;                    // only the newest load may update the page
     private int activeWorkers;
     private boolean showingHistory;
+    private boolean paying;                     // the payment question is on screen, also while its sale is saved
+    /** The longest pause between the two clicks of a double click. Tests change it, so a slow computer changes nothing. */
+    long doubleClick = TimeUnit.MILLISECONDS.toNanos(500);
+    private long productsBackAt = System.nanoTime() - doubleClick;
 
     public SalesPanel(SaleService sales, ProductService products, ProductFamilyService families,
                       StockService stock, UUID shopId, UUID deviceId,
                       PendingCheckoutStore pendingStore, ResourceBundle messages) {
         setLayout(pages);
+        this.sales = Objects.requireNonNull(sales, "sales");
         this.products = Objects.requireNonNull(products, "products");
         this.families = Objects.requireNonNull(families, "families");
         this.stock = Objects.requireNonNull(stock, "stock");
@@ -178,6 +192,7 @@ public final class SalesPanel extends JPanel {
         checkoutButton = named(CatalogStyle.button(t("sales.checkout"), true), "salesCheckout");
         confirmButton = named(CatalogStyle.button(t("sales.confirm.yes"), true), "salesConfirm");
         backButton = named(CatalogStyle.arrowButton(t("sales.confirm.back"), false, true), "salesBack");
+        payment = new PaymentPanel(t("sales.confirm.title"), backButton, confirmButton);
         retryButton = named(CatalogStyle.button(t("sales.retry"), true), "salesRetry");
         discardButton = named(CatalogStyle.button(t("sales.discard"), false), "salesDiscard");
         setAsideButton = named(CatalogStyle.button(t("sales.setAside"), false), "salesSetAside");
@@ -199,10 +214,11 @@ public final class SalesPanel extends JPanel {
         JPanel areas=CatalogStyle.panel(new java.awt.GridBagLayout());
         java.awt.GridBagConstraints c=new java.awt.GridBagConstraints();c.gridy=0;c.fill=java.awt.GridBagConstraints.BOTH;c.weighty=1;
         JComponent picker=buildResultsArea(),cart=buildBasketArea();picker.setMinimumSize(new Dimension(0,0));cart.setMinimumSize(new Dimension(0,0));
-        c.gridx=0;c.weightx=.54;c.insets=new java.awt.Insets(0,0,0,14);areas.add(picker,c);
+        c.gridx=0;c.weightx=.54;c.insets=new java.awt.Insets(0,0,0,14);leftArea.add(picker,PRODUCTS_CARD);leftArea.add(payment,PAYMENT_CARD);leftArea.setMinimumSize(new Dimension(0,0));areas.add(leftArea,c);
         cartCard=cart;cartHost=CatalogStyle.panel(new BorderLayout());cartHost.add(cart,BorderLayout.NORTH);
         c.gridx=1;c.weightx=.46;c.insets=new java.awt.Insets(0,0,0,0);areas.add(cartHost,c);
-        JPanel checkoutPage=CatalogStyle.panel(new BorderLayout(0,10));checkoutPage.add(header,BorderLayout.NORTH);checkoutPage.add(areas,BorderLayout.CENTER);
+        JPanel checkoutPage=CatalogStyle.panel(new BorderLayout(0,10));JPanel top=CatalogStyle.panel(new BorderLayout(0,10));top.add(header,BorderLayout.NORTH);top.add(cancellationNotice,BorderLayout.CENTER);
+        checkoutPage.add(top,BorderLayout.NORTH);checkoutPage.add(areas,BorderLayout.CENTER);
         add(checkoutPage,CHECKOUT_PAGE);
         add(history,HISTORY_PAGE);
         connectControls();
@@ -213,7 +229,8 @@ public final class SalesPanel extends JPanel {
 
     /** Reads products and stock again, and on first opening looks for an unfinished sale. */
     public void reload() {
-        if (showingHistory) history.reload();
+        if (showingHistory) history.reload();       // which also looks for an unfinished cancellation
+        else history.lookForUnfinished();
         long request = ++generation;
         // A damaged file is looked at again each time, in case someone has fixed or moved it.
         boolean recover = needsRecovery || state == PageState.DAMAGED;
@@ -251,7 +268,19 @@ public final class SalesPanel extends JPanel {
     /** A basket, a confirmation or a save would be lost by leaving. An uncertain sale is not: it is on disk. */
     public boolean hasOpenWork() {
         return state == PageState.CONFIRMING || state == PageState.SENDING
-                || state == PageState.EDITING && !basket.isEmpty();
+                || state == PageState.EDITING && !basket.isEmpty() || history.hasOpenWork();
+    }
+
+    /**
+     * Lets the signed-in owner cancel a saved sale from its receipt. Without this call, and so for a cashier,
+     * there is no such button. The core refuses a cashier in any case. {@code waiting} keeps the request on the
+     * disk until its answer is certain; one left by an earlier run is shown at the top of both pages (C2).
+     */
+    public void allowCancelling(UUID ownerId, PendingCancellationStore waiting) {
+        history.allowCancelling(new SaleCancellation(sales, waiting, shopId, deviceId, ownerId),
+                this::reload,                                       // the stock shown at the till changes too
+                () -> cancellationNotice.show(history.notice()),
+                () -> { if (!showingHistory) openHistory(); return showingHistory; });
     }
 
     /** For tests: true while a background step is still running. */
@@ -357,7 +386,9 @@ public final class SalesPanel extends JPanel {
     private void beginCheckout() {
         if (state != PageState.EDITING || !stopQuantityEdit() || basket.isEmpty()) return;
         state = PageState.CONFIRMING;
-        showNotice(t("sales.confirm.question", money.format(basket.total())), false);
+        paying = true;
+        showNotice(" ", false);
+        payment.ask(t("sales.confirm.question", money.format(basket.total())));
         applyState();
         confirmButton.requestFocusInWindow();
     }
@@ -508,13 +539,17 @@ public final class SalesPanel extends JPanel {
         results.setEnabled(editing);
         addButton.setEnabled(editing && selectedHasStock());
         basketTable.setEnabled(editing);
-        removeButton.setEnabled(editing && !basket.isEmpty());removeButton.setVisible(!basket.isEmpty());
-        resetPriceButton.setVisible(!basket.isEmpty());
+        if (state != PageState.CONFIRMING && state != PageState.SENDING) paying = false;
+        showPayment(paying);
+        // While the basket is locked its tools can do nothing, and its lines need the room.
+        boolean tools = editing && !basket.isEmpty();
+        removeButton.setEnabled(tools);removeButton.setVisible(tools);
+        resetPriceButton.setVisible(tools);basketHint.setVisible(tools);
         resetPriceButton.setEnabled(editing && basketTable.getSelectedRow() >= 0);
         checkoutButton.setEnabled(editing && !basket.isEmpty());
-        checkoutButton.setVisible(state != PageState.CONFIRMING && state != PageState.UNCERTAIN && state != PageState.DAMAGED);
-        confirmButton.setVisible(state == PageState.CONFIRMING);
-        backButton.setVisible(state == PageState.CONFIRMING);
+        checkoutButton.setVisible(!paying && state != PageState.UNCERTAIN && state != PageState.DAMAGED);
+        confirmButton.setVisible(paying);confirmButton.setEnabled(state == PageState.CONFIRMING);
+        backButton.setVisible(paying);backButton.setEnabled(state == PageState.CONFIRMING);
         retryButton.setVisible(state == PageState.UNCERTAIN);
         discardButton.setVisible(state == PageState.UNCERTAIN);
         setAsideButton.setVisible(state == PageState.DAMAGED);
@@ -525,6 +560,21 @@ public final class SalesPanel extends JPanel {
         notice.setRows(state == PageState.DAMAGED ? 3 : 2);     // the damaged message shows a long path
         revalidate();
         repaint();
+    }
+
+    /** Shows the payment question in the place of the products, or the products again. */
+    private void showPayment(boolean asked) {
+        if (payment.isVisible() == asked) return;
+        leftCards.show(leftArea, asked ? PAYMENT_CARD : PRODUCTS_CARD);
+        if (!asked) productsBackAt = System.nanoTime();
+    }
+
+    /**
+     * True for the second click of a double click on a button of the payment question. The products are back under
+     * the mouse by then, and that click must not add one to the basket.
+     */
+    private boolean endsADoubleClick() {
+        return EventQueue.getCurrentEvent() instanceof MouseEvent && System.nanoTime() - productsBackAt < doubleClick;
     }
 
     private void applyFilter() {
@@ -696,7 +746,7 @@ public final class SalesPanel extends JPanel {
         noticeStrip=CatalogStyle.alertStrip(notice);noticeStrip.setVisible(false);
         JPanel actions=CatalogStyle.panel(new java.awt.GridBagLayout());
         java.awt.GridBagConstraints action=new java.awt.GridBagConstraints();action.gridx=0;action.gridy=0;action.fill=java.awt.GridBagConstraints.HORIZONTAL;action.weightx=1;action.insets=new java.awt.Insets(4,0,0,0);
-        for(JButton button:new JButton[]{setAsideButton,discardButton,retryButton,backButton,confirmButton,checkoutButton}){actions.add(button,action);action.gridy++;}
+        for(JButton button:new JButton[]{setAsideButton,discardButton,retryButton,checkoutButton}){actions.add(button,action);action.gridy++;}
         checkoutButton.putClientProperty("JComponent.minimumHeight",48);checkoutButton.setFont(checkoutButton.getFont().deriveFont(java.awt.Font.BOLD,16f));
         JLabel totalCaption=CatalogStyle.label(t("sales.totalCaption"),14,false);totalCaption.setForeground(CatalogStyle.MUTED);
         totalLabel.setHorizontalAlignment(SwingConstants.RIGHT);
@@ -711,7 +761,7 @@ public final class SalesPanel extends JPanel {
         });
         refresh.addActionListener(event -> reload());
         historyButton.addActionListener(event -> openHistory());
-        addButton.addActionListener(event -> addSelectedProduct());
+        addButton.addActionListener(event -> { if (!endsADoubleClick()) addSelectedProduct(); });
         removeButton.addActionListener(event -> removeSelectedLine());
         basketTable.getSelectionModel().addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) applyState();
@@ -750,7 +800,7 @@ public final class SalesPanel extends JPanel {
         bind(results, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, "ENTER", "addToBasket", this::addSelectedProduct);
         results.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
-                if (event.getClickCount() == 2) addSelectedProduct();
+                if (event.getClickCount() == 2 && !endsADoubleClick()) addSelectedProduct();
             }
         });
         bind(basketTable, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, "DELETE", "removeLine", this::removeSelectedLine);

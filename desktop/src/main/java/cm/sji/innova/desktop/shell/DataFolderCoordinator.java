@@ -35,7 +35,7 @@ import javax.swing.SwingUtilities;
  *       and imports are covered by their operation leases, which maintenance takes.</li>
  *   <li><b>Maintenance (backup, restore) needs the folder alone.</b> It pauses new work, waits for the
  *       work already running, swaps this process's shared lock for an exclusive one, then takes the
- *       stock, checkout and import leases, in that order. If another Cella is open, or an operation is
+ *       stock, checkout, cancellation and import leases, in that order. If another Cella is open, or an operation is
  *       running, it puts everything back and refuses: nothing is touched.</li>
  *   <li><b>Maintenance uses the database only through {@link Maintenance#openDatabase()}.</b> Any other
  *       connection waits, including one opened by mistake on the maintenance thread, which is refused.</li>
@@ -177,7 +177,7 @@ public final class DataFolderCoordinator {
     /**
      * Takes the folder for a backup or restore. Pauses new work, waits up to {@code drain} for the work
      * already running, swaps the shared lock for an exclusive one, then takes the operation leases. Call
-     * it from a member, off the Swing event thread, holding no stock, checkout or import lease.
+     * it from a member, off the Swing event thread, holding no stock, checkout, cancellation or import lease.
      */
     public synchronized Maintenance beginMaintenance(Duration drain) throws IOException {
         if (SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Never begin maintenance on the Swing event thread");
@@ -226,7 +226,7 @@ public final class DataFolderCoordinator {
         }
         lock = exclusive;
 
-        // Then the operation leases, in the agreed order: stock, checkout, import.
+        // Then the operation leases, in the agreed order: stock, checkout, cancellation, import.
         List<AutoCloseable> leases = new ArrayList<>();
         List<String> busy = new ArrayList<>();
         try {
@@ -237,6 +237,7 @@ public final class DataFolderCoordinator {
             }
             try {
                 leases.add(CheckoutFileLease.acquire(location.pendingCheckoutFile()));
+                leases.add(CheckoutFileLease.acquire(location.pendingCancellationFile()));
             } catch (PendingCheckoutStore.BusyException inUse) {
                 busy.add("sales");
             }

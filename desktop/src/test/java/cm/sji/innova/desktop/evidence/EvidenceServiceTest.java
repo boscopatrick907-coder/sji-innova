@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.core.persistence.SqliteProductImportRepository;
 import cm.sji.innova.core.product.Product;
+import cm.sji.innova.core.sale.SaleItemRequest;
 import cm.sji.innova.desktop.TestChildProcess;
 import cm.sji.innova.desktop.catalog.importing.PendingImportStore;
 import cm.sji.innova.desktop.evidence.EvidenceDecision.Outcome;
+import cm.sji.innova.desktop.sales.PendingCancellationStore;
 import cm.sji.innova.desktop.sales.PendingCheckoutStore;
 import cm.sji.innova.desktop.shell.AppContext;
 import cm.sji.innova.desktop.shell.AppContextLoader;
@@ -63,9 +65,10 @@ class EvidenceServiceTest {
     private AppContext shop;
     private Product rice;
     private EvidenceService evidence;
-    /** The six set-aside files, by what they are. */
+    /** The eight set-aside files, by what they are. */
     private final Map<String, String> made = new HashMap<>();
     private UUID recordedReceipt;
+    private UUID recordedCancellation;
 
     @BeforeEach
     void aShopWithOneSetAsideFileOfEachKind() throws Exception {
@@ -105,6 +108,18 @@ class EvidenceServiceTest {
         Files.writeString(checkout, "not our file");
         made.put("damaged sale", new PendingCheckoutStore(checkout).setAside().getFileName().toString());
 
+        // C2: two cancellations of one sale, damaged but still readable: the one the database has, and another one.
+        UUID cancelledSale = UUID.randomUUID();
+        shop.stock().receive(UUID.randomUUID(), shop.shopId(), rice.id(), shop.deviceId(), 1_000, "Delivery 13");
+        shop.sales().makeCashSale(cancelledSale, shop.shopId(), shop.deviceId(), "REC-1", List.of(new SaleItemRequest(rice.id(), 1_000)));
+        recordedCancellation = UUID.randomUUID();
+        shop.sales().voidCashSale(recordedCancellation, shop.shopId(), cancelledSale, shop.deviceId(), UUID.randomUUID(), "Wrong quantity");
+        for (var one : Map.of("recorded cancellation", recordedCancellation, "lost cancellation", UUID.randomUUID()).entrySet()) {
+            Path cancellation = location.pendingCancellationFile();
+            Files.writeString(cancellation, "operationId=" + one.getValue() + "\nshopId=" + shop.shopId() + "\nsaleId=" + cancelledSale + "\nreason=Wrong quantity\n");
+            made.put(one.getKey(), new PendingCancellationStore(cancellation).setAside().getFileName().toString());
+        }
+
         // A damaged import whose operation can still be read.
         Files.writeString(folder.resolve("pending-csv.properties"),
                 "version=1\nshop=" + shop.shopId() + "\noperation=" + UUID.randomUUID() + "\nrows=x\n");
@@ -124,7 +139,7 @@ class EvidenceServiceTest {
     void everyKindIsFoundWithItsFingerprintWhatItSaysAndAHint() throws Exception {
         Map<String, Evidence> found = byName(evidence.inventory());
 
-        assertEquals(6, found.size());
+        assertEquals(8, found.size());
         for (Evidence one : found.values()) {
             Path file = location.directory().resolve(one.fileName());
             assertEquals(Files.size(file), one.size());
@@ -153,7 +168,15 @@ class EvidenceServiceTest {
         assertEquals(EvidenceKind.CSV_IMPORT, found.get(made.get("damaged import")).kind());
         assertEquals(Evidence.Hint.NOT_FOUND, found.get(made.get("damaged import")).hint(), "Its import was never recorded");
 
-        assertEquals(6, evidence.unresolved().size(), "All six block backup and restore");
+        Evidence cancellation = found.get(made.get("recorded cancellation"));
+        assertEquals(EvidenceKind.SALE_CANCELLATION, cancellation.kind());
+        assertTrue(cancellation.damagedWhenSetAside());
+        assertEquals(recordedCancellation, cancellation.details().operationId());
+        assertEquals("Wrong quantity", cancellation.details().note());
+        assertEquals(Evidence.Hint.FOUND, cancellation.hint(), "Its sale was cancelled by this very operation");
+        assertEquals(Evidence.Hint.NOT_FOUND, found.get(made.get("lost cancellation")).hint(), "The sale is cancelled, but not by this one");
+
+        assertEquals(8, evidence.unresolved().size(), "All eight block backup and restore");
     }
 
     // ----- Decisions -----
@@ -170,7 +193,7 @@ class EvidenceServiceTest {
         Evidence after = byName(evidence.inventory()).get(recorded.fileName());
         assertEquals(Evidence.Status.DECIDED, after.status());
         assertEquals(decision, after.decision(), "It is read back exactly");
-        assertEquals(5, evidence.unresolved().size());
+        assertEquals(7, evidence.unresolved().size());
         assertTrue(evidence.unresolved().stream().noneMatch(one -> one.fileName().equals(recorded.fileName())));
 
         DecisionRefusedException again = assertThrows(DecisionRefusedException.class, () -> evidence.decide(recorded.fileName(),
@@ -219,7 +242,7 @@ class EvidenceServiceTest {
                     () -> evidence.decide(notEvidence, any.sha256(), "Charles", Outcome.OTHER, null, "Why"), notEvidence);
             assertEquals(DecisionRefusedException.Reason.NOT_EVIDENCE, refused.reason());
         }
-        assertEquals(6, evidence.unresolved().size(), "Nothing was decided");
+        assertEquals(8, evidence.unresolved().size(), "Nothing was decided");
     }
 
     @Test

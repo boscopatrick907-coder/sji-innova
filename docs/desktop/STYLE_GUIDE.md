@@ -59,8 +59,10 @@ replace an uncertain result with a success message to make the screen look tidy.
 - Body/control text is 14px, section titles 18–20px, page titles 28px. Reserve smaller
   type for secondary reference/category/date metadata. Use the installed sans-serif
   family; no downloaded font is required.
-- Retain the approximately 60/40 Sales picker/basket layout. Total, cash confirmation,
-  uncertain retry/recovery and Encaisser belong inside the basket. An empty basket
+- Retain the approximately 60/40 Sales picker/basket layout. Total, uncertain
+  retry/recovery and Encaisser belong inside the basket. The cash question takes the
+  place of the products, which are locked then: the basket stays visible, and a double
+  click on Encaisser cannot confirm it (C3a). An empty basket
   stays compact. Read-only sales history can use the wider page area.
 - Use normal buttons for secondary actions and green primary buttons for the main
   action. Disabled controls remain gray and readable. Keep focus rings visible.
@@ -120,13 +122,15 @@ These are actual Java component renders using disposable data, not browser mocku
 - [Expanded product form](images/overall-form-details.png)
 - [CSV validation and progress](images/overall-csv-feedback.png)
 - [Stock feedback](images/overall-stock-feedback.png)
-- [Cash confirmation](images/overall-sales-confirmation.png)
+- [Cash confirmation](images/sales-confirm-960-fr.png)
 - [Loading](images/overall-startup-loading.png)
 - [Startup retry](images/overall-startup-error.png)
 
 ## Cart prices and compact navigation
 
 The sidebar uses 216px at desktop sizes and 168px below 1100px, retaining labelled navigation.
+Every entry, the backup reminder and the user's name stay visible in every supported window. `ShellPanel` calculates
+the room, so a new entry needs no new number.
 Shared buttons use 16px corner arcs and 2px focus outlines. Cart quantity and price cells use inset
 rounded fields; the basket receives more room alongside the product picker and its total has a divider.
 The Overview action stays at normal button height rather than stretching with the heading.

@@ -168,6 +168,8 @@ public final class EvidenceService {
                     uuid(p, "productId"), p.getProperty("unit"), number(p, "deltaMilli"), p.getProperty("reason"));
             case CASH_SALE -> new Evidence.Details(uuid(p, "saleId"), uuid(p, "shopId"), uuid(p, "deviceId"),
                     null, null, null, p.getProperty("receiptNumber"));
+            case SALE_CANCELLATION -> new Evidence.Details(uuid(p, "operationId"), uuid(p, "shopId"), uuid(p, "deviceId"),
+                    null, null, null, p.getProperty("reason"));
             case CSV_IMPORT -> new Evidence.Details(uuid(p, "operation"), uuid(p, "shop"), null,
                     null, null, null, p.getProperty("rows") == null ? null : p.getProperty("rows") + " rows");
         };
@@ -185,6 +187,8 @@ public final class EvidenceService {
                             .anyMatch(movement -> movement.id().equals(details.operationId()));
                 }
                 case CASH_SALE -> sales.getSale(shopId, details.operationId()).isPresent();
+                case SALE_CANCELLATION -> sales.listSaleStates(shopId).stream().flatMap(sale -> sale.voidEvent().stream())
+                        .anyMatch(cancellation -> cancellation.id().equals(details.operationId()));
                 case CSV_IMPORT -> imports.findOperation(details.operationId())
                         .filter(operation -> shopId.equals(operation.shopId())).isPresent();
             };

@@ -12,10 +12,28 @@ removes the stock in the same database transaction. The screen never calls `Stoc
    the same variant again adds one more unit to its line.
 3. Click a quantity, or select the line and type, then press Enter. Delete or **Remove line** removes
    a line. Pieces and bags must be whole; kg and litres accept three decimals, with a comma or a dot.
-4. Click **Take cash payment**, then **Yes, cash received**.
+4. Click **Take payment** (*Encaisser*). The question takes the place of the products, and the whole basket stays
+   visible beside it. Click **Yes, cash received**, or **Back** to change the basket.
+
+![The question before a sale is saved, 960×600](images/sales-confirm-960-fr.png)
 
 The saved receipt reference and total appear after the sale, and the stock column is read again.
 Buying prices are never shown: a basket line does not even contain one.
+
+## A double click never confirms a sale (C3a)
+
+Before C3a, **Oui, espèces reçues** appeared exactly where **Encaisser** was. The second click of a double click
+confirmed the cash before anybody could read the question.
+
+- **The question is on the left,** in `PaymentPanel`. Nothing that saves a sale is under the mouse after *Encaisser*.
+- **The way back is protected too.** After an answer, the products are under the mouse again. For half a second, a
+  mouse click there adds nothing, so a double click on an answer cannot put a product in the next basket. The keyboard
+  is never held back.
+- **The basket keeps its room.** While it is locked, *Retirer la ligne*, *Prix catalogue* and their hint are hidden:
+  they could do nothing. At 960×600 three lines are visible, where almost none was before.
+- **While the sale is being saved,** the question stays with its buttons off, and the products come back with the answer.
+
+**Tests:** `PaymentPanelTest` (9) sends real mouse clicks to whatever is at that point of the page, at both window sizes.
 
 ## Exact amounts
 
@@ -93,7 +111,7 @@ this shop's all count as damage. A future format must use a new `format` number.
   A competing active checkout is blocked; a different pending request cannot be overwritten.
   This is local-filesystem coordination, not multi-device/cloud synchronization.
 - Stock in the screen is guidance. The database makes the final decision when the sale is saved.
-- No void, receipt printing, Mobile Money, credit, discount, tax or sync, by design. [Sign-in](SIGN_IN.md) names the seller.
+- No receipt printing, Mobile Money, credit, partial return, discount, tax or sync yet. [Sign-in](SIGN_IN.md) names the seller.
 
 ## Code map
 
@@ -107,9 +125,14 @@ Everything is in `desktop/src/main/java/cm/sji/innova/desktop/sales/`.
 | `PendingCheckoutStore` | The file above |
 | `Checkout` | The safety rules, with no screen code |
 | `SalesPanel` | The page: what can be clicked at each moment |
+| `PaymentPanel` | The question before a sale is saved, in the place of the products (C3a) |
 | `SaleHistoryFilter` | Sorting and filtering saved sales, with no screen code |
 | `SalesHistoryPanel` | The saved sales page, shown inside `SalesPanel` |
 | `SaleDetailsPanel` | One saved receipt, shown inside `SalesHistoryPanel` |
+| `SaleCancellation` | Sends one cancellation and finds out what really happened, with no screen code |
+| `PendingCancellationStore` | The file that keeps an unfinished cancellation (C2) |
+| `NoticeBar` | One sentence and one button about it, at the top of the till and of the history |
+| `CancelSalePanel` | The question at the bottom of the owner's receipt |
 
 `shell/SalesSlot` builds the panel from `AppContext`. The panel reads nothing until it is opened, and it
 reads products and stock again each time it is opened.
@@ -121,8 +144,8 @@ reads products and stock again each time it is opened.
 returns to the checkout. Both are pages of the same `SalesPanel`, so going there only swaps what is shown:
 the basket, a waiting cash confirmation and an unfinished sale stay exactly as they were.
 
-- **It only reads.** `SalesHistoryPanel` calls `SaleService.listSaleStates` in a background thread. It never
-  changes a sale, the stock or `pending-checkout.txt`.
+- **The list only reads.** `SalesHistoryPanel` calls `SaleService.listSaleStates` in a background thread. It never
+  changes a sale or `pending-checkout.txt`. Only a cancellation, below, changes the stock.
 - **Effective status.** Each row shows Payée or Annulée in words, from `SaleState`. A cancelled sale keeps its row.
 - **Order.** Newest first; two sales saved at the same instant are ordered by their ID, so the order never
   changes between reads. The sort works on a copy of what the service returned.
@@ -156,12 +179,91 @@ dates and selected sale, and **Retour à la caisse** from there finds the basket
   the reference the product had when it was sold.
 - **Cancelled sales** say Annulée, with a notice giving the cancellation date and the reason exactly as it
   was recorded. The original lines and total stay on the page.
-- **It only reads.** The receipt uses the sale already read for the list, so opening it makes no new
+- **Opening it only reads.** The receipt uses the sale already read for the list, so opening it makes no new
   database call and writes nothing.
 - **Reads while it is open.** If the history is read again while a receipt is open, for example when you
   come back to Ventes from another screen, the receipt shows the newer read of the same sale, such as a
   cancellation made meanwhile. If that read
   fails, the receipt stays on screen, and the list shows the failure on the way back.
+
+## Cancel a sale (C1)
+
+The owner opens a receipt and clicks **Annuler la vente**. The question opens on the page, not in a pop-up. It
+gives the receipt number, what goes back into stock (the first three lines, then how many more), and the amount to
+give back. A **reason is required**, 200 characters at most.
+
+![The question, 960×600](images/sale-cancel-question-960-fr.png)
+
+![After the cancellation, 960×600](images/sale-cancel-done-960-fr.png)
+
+| What happens | What the owner sees | Stock |
+| --- | --- | --- |
+| The sale is cancelled | *Annulée*, the reason, and the amount to give back | Back once |
+| The reason is missing or too long | What to correct; nothing is sent | Unchanged |
+| Another window had already cancelled it | A clear message, with the first reason | Not changed again |
+| Nothing was saved | Try again, with the same operation ID | Unchanged |
+| No certain answer | **Réessayer** sends exactly the same request; the reason is locked | Never twice |
+| The computer stops in the middle | See C2, below | Never twice |
+
+- **Only the owner.** `SalesSlot` allows it for a signed-in owner (`AppContext.canManage()`), and the record names that
+  person (`AppContext.user().id()`). A cashier's page does not contain the button, and `StaffPermissions` refuses a
+  cashier in any case.
+- **Once.** The operation ID is chosen when the question opens, before anything is sent, and every try uses it. The
+  database recognises a repeat, and accepts one cancellation for each sale. While a request is on its way, nothing on
+  the page can be clicked.
+- **After a failure, the saved sale decides.** `SaleCancellation` reads it again and says cancelled, not cancelled, or
+  uncertain. It never guesses.
+- **Nothing is deleted.** The core adds a `voided` event, the stock movements and an audit record in one transaction.
+  A product archived since the sale is on sale again.
+- **Around it.** The history keeps its filters and selected sale. The till reads the stock again. *Changer* is refused
+  while a question is open. Escape closes the question first, then goes back. In the smallest window, the list of items
+  is hidden while the question leaves no room for one line.
+
+**Tests:** `CancelSaleTest` (17) on a real database with the core's permissions, and `CancelSaleSignInTest` (2) through the
+real window, as the owner and as a cashier.
+
+## A cancellation survives a power cut (C2)
+
+The rule is the same as for a sale: **save the request first, send it second, forget it only once the answer is
+certain.** The request waits in `pending-cancellation.properties`, in the data folder.
+
+![At the next opening, 960×600](images/sale-cancel-unfinished-960-fr.png)
+
+![Its receipt, 960×600](images/sale-cancel-retry-960-fr.png)
+
+| When the computer stopped | What the owner sees at the next opening |
+| --- | --- |
+| Before the file was written | Nothing: nothing was sent, and the sale is still *Payée* |
+| After the file, before the database saved it | *L'annulation du reçu … n'est pas terminée*, with **Ouvrir le reçu** |
+| After the database saved it | *L'annulation … est bien enregistrée*, and the amount to give back. The file is gone |
+
+- **At once.** If a cancellation is waiting, Cella opens **Ventes** for the owner instead of Produits. The notice is at
+  the top of the till and of the history, even if the filters hide the sale.
+- **Never by itself.** Opening a page only asks the database what happened. On the receipt, the owner clicks
+  **Réessayer**, which sends exactly the same request, or **Garder la vente**, which first checks that the sale was
+  not already cancelled.
+- **Only by the person who asked.** The file names them, and the request is never sent for someone else. A cashier
+  sees nothing about it, and the file waits untouched. *Changer* is allowed, because nothing can be lost.
+- **One at a time.** While one waits, another sale cannot be cancelled. The message says so.
+- **Backups.** A backup or a restore refuses while a cancellation is waiting (`REQUEST_PENDING`), and no cancellation
+  can start during one.
+- **A file that cannot be used** (damaged, from another shop, or for an unknown sale) is never guessed or deleted. The
+  owner sets it aside, and it becomes [evidence](RECOVERY_EVIDENCE.md).
+
+```properties
+format=1
+operationId=<UUID>
+shopId=<UUID>
+saleId=<UUID>
+deviceId=<UUID>
+performedBy=<UUID of the owner>
+reason=Erreur de caisse
+```
+
+The file is written under a temporary name, forced to disk, then renamed in one step. Do not edit it.
+
+**Tests:** `CancelRecoveryTest` (17), `PendingCancellationStoreTest` (4), and `CancelForcedCloseDrillTest` (3), which kills a
+real Cella process just before and just after the database saves the cancellation.
 
 ## Review correction — pending checkout ownership
 

@@ -24,6 +24,14 @@ final class FlakySaleRepository implements SaleRepository {
     volatile boolean failBeforeSaving;
     volatile boolean failAfterSaving;
     volatile boolean failReadingHistory;
+    /** Every cancellation that reached this repository, in order. */
+    final List<VoidSaleRequest> voids = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    volatile boolean failBeforeVoiding;
+    volatile boolean failAfterVoiding;
+    /** When set, runs once just before a cancellation reaches the database. */
+    volatile Callable<?> beforeVoiding;
+    /** While set, one sale's state cannot be read. */
+    volatile boolean failReadingState;
     /** When set, runs once just after a sale is really saved, before the answer goes back. */
     volatile Callable<?> afterSaving;
     /** When set, the next history read reports here, then waits for {@link #releaseHistoryRead}. */
@@ -65,10 +73,31 @@ final class FlakySaleRepository implements SaleRepository {
     @Override public List<Sale> listByShop(UUID shopId) throws SQLException { return real.listByShop(shopId); }
 
     @Override public VoidSaleResult voidSale(VoidSaleRequest request) throws SQLException {
-        return real.voidSale(request);
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("A cancellation on the Swing thread");
+        voids.add(request);
+        Callable<?> hook = beforeVoiding;
+        if (hook != null) {
+            beforeVoiding = null;
+            try {
+                hook.call();
+            } catch (Exception failure) {
+                throw new SQLException("The test's before-cancelling step failed", failure);
+            }
+        }
+        if (failBeforeVoiding) {
+            failBeforeVoiding = false;
+            throw new SQLException("Simulated failure before cancelling");
+        }
+        VoidSaleResult result = real.voidSale(request);
+        if (failAfterVoiding) {
+            failAfterVoiding = false;
+            throw new SQLException("Simulated failure after cancelling");
+        }
+        return result;
     }
 
     @Override public Optional<SaleState> findStateById(UUID shopId, UUID saleId) throws SQLException {
+        if (failReadingState) throw new SQLException("Simulated failure while reading the sale");
         return real.findStateById(shopId, saleId);
     }
 

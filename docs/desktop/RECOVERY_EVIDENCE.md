@@ -13,6 +13,7 @@ decision. This is the service for that; the screen where staff record decisions 
 | Stock receipt | `pending-stock-receipt-damaged-<id>.properties`, `pending-stock-receipt-set-aside-<id>.properties` |
 | Stock correction | `pending-stock-adjustment-damaged-<id>.properties`, `pending-stock-adjustment-set-aside-<id>.properties` |
 | Cash sale | `pending-checkout-damaged-<id>.txt` |
+| Sale cancellation (C2) | `pending-cancellation-damaged-<id>.properties`, or `-set-aside-` for a readable one from another shop or for an unknown sale |
 | CSV import | `pending-csv-set-aside-<id>.properties` |
 
 ## `EvidenceService`
@@ -24,7 +25,8 @@ decision. This is the service for that; the screen where staff record decisions 
     nothing; nothing is guessed;
   - a **hint**: `FOUND` (its operation is in this shop's records), `NOT_FOUND`, `OTHER_SHOP` (this
     shop's records cannot tell), or `UNKNOWN` (unreadable, or the records cannot be checked, for
-    example because the product no longer exists). A hint is help for the person deciding; it is never
+    example because the product no longer exists). For a cancellation, `FOUND` means that this very
+    operation cancelled a sale; a sale cancelled by another one gives `NOT_FOUND`. A hint is help for the person deciding; it is never
     applied by itself;
   - its **status**:
     - `UNDECIDED`;
@@ -57,19 +59,19 @@ decision. This is the service for that; the screen where staff record decisions 
 
 ## Tests: `EvidenceServiceTest`
 
-A real shop with one set-aside file of each kind, made the way the screens make them. The six files
-are: a damaged receipt; a receipt from another computer that the database already has; a correction
+A real shop with set-aside files of every kind, made the way the screens make them. The eight files
+are: two cancellations of one sale, the one the database has and another one; a damaged receipt; a receipt from another computer that the database already has; a correction
 for a product that no longer exists; a correction from another shop; a damaged sale; and a damaged
 import whose operation can still be read.
 
 | Test | Checks |
 | --- | --- |
-| `everyKindIsFoundWithItsFingerprintWhatItSaysAndAHint` | All six, with size, SHA-256, details and hints (`FOUND`, `NOT_FOUND`, `OTHER_SHOP`, `UNKNOWN`); all block |
+| `everyKindIsFoundWithItsFingerprintWhatItSaysAndAHint` | All eight, with size, SHA-256, details and hints (`FOUND`, `NOT_FOUND`, `OTHER_SHOP`, `UNKNOWN`); all block |
 | `aDecisionCoversThoseExactBytesIsWrittenOnceAndUnblocksOnlyThatFile` | Read back exactly; only that file unblocks; a second decision is refused and the first stays |
 | `aFileThatChangesAfterItsDecisionNeedsANewOne` | `CHANGED_SINCE_DECISION`, blocking; a new decision covers the new bytes |
 | `aDecisionAboutBytesThePersonDidNotSeeIsRefusedAndNothingIsWritten` | `EVIDENCE_CHANGED` |
 | `aDecisionNeedsAnEvidenceFileANameAReasonAndForAlreadyRecordedTheOperation` | Missing name, reason or operation; `cella.db`, `shop-id.txt`, an active request or `../` are not evidence |
-| `setAsideFilesAreOnlyEverRead` | Bytes and dates unchanged after listing and deciding all six |
+| `setAsideFilesAreOnlyEverRead` | Bytes and dates unchanged after listing and deciding all of them |
 | `anUnreadableDecisionBlocksAndIsNeverReplaced` | `DECISION_UNREADABLE`, and the file is kept |
 | `recordingADecisionWaitsDuringMaintenanceThenGoesOn` | Waits for a backup or restore, writes nothing meanwhile, then records |
 | `twoPeopleDecidingTheSameFileAtOnceGetOneDecision` | One decision, one `ALREADY_DECIDED` |
