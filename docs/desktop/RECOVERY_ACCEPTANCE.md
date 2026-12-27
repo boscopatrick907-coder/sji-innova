@@ -8,6 +8,9 @@ keep a request on disk until they are sure:
 - cash sales;
 - CSV imports.
 
+Since C2, a sale cancellation follows the same rule. Its proof is in
+[the sales screen](SALES_SCREEN.md#a-cancellation-survives-a-power-cut-c2).
+
 Every test runs on real SQLite and real pending files in a temporary folder. Failures are injected
 around them. No shop's real data is used. CI runs all of them on Windows and Linux.
 
@@ -32,6 +35,7 @@ Run only these acceptance tests and the forced-close drills with:
    request:
    - stock receipts and corrections share `.pending-stock-receipt.lock`;
    - cash sales use `pending-checkout.txt.lock`;
+   - sale cancellations (C2) use `pending-cancellation.properties.lock`;
    - imports use `.csv-import.lock`.
 
 ## Stock receipts and corrections

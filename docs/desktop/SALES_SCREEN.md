@@ -111,6 +111,8 @@ Everything is in `desktop/src/main/java/cm/sji/innova/desktop/sales/`.
 | `SalesHistoryPanel` | The saved sales page, shown inside `SalesPanel` |
 | `SaleDetailsPanel` | One saved receipt, shown inside `SalesHistoryPanel` |
 | `SaleCancellation` | Sends one cancellation and finds out what really happened, with no screen code |
+| `PendingCancellationStore` | The file that keeps an unfinished cancellation (C2) |
+| `NoticeBar` | One sentence and one button about it, at the top of the till and of the history |
 | `CancelSalePanel` | The question at the bottom of the owner's receipt |
 
 `shell/SalesSlot` builds the panel from `AppContext`. The panel reads nothing until it is opened, and it
@@ -182,6 +184,7 @@ give back. A **reason is required**, 200 characters at most.
 | Another window had already cancelled it | A clear message, with the first reason | Not changed again |
 | Nothing was saved | Try again, with the same operation ID | Unchanged |
 | No certain answer | **Réessayer** sends exactly the same request; the reason is locked | Never twice |
+| The computer stops in the middle | See C2, below | Never twice |
 
 - **Only the owner.** `SalesSlot` allows it for a signed-in owner (`AppContext.canManage()`), and the record names that
   person (`AppContext.user().id()`). A cashier's page does not contain the button, and `StaffPermissions` refuses a
@@ -200,8 +203,48 @@ give back. A **reason is required**, 200 characters at most.
 **Tests:** `CancelSaleTest` (17) on a real database with the core's permissions, and `CancelSaleSignInTest` (2) through the
 real window, as the owner and as a cashier.
 
-**Not yet:** if the computer stops between "saved" and the answer, the receipt tells the truth after a restart, but
-nothing reminds the owner that a cancellation was on its way. That is C2.
+## A cancellation survives a power cut (C2)
+
+The rule is the same as for a sale: **save the request first, send it second, forget it only once the answer is
+certain.** The request waits in `pending-cancellation.properties`, in the data folder.
+
+![At the next opening, 960×600](images/sale-cancel-unfinished-960-fr.png)
+
+![Its receipt, 960×600](images/sale-cancel-retry-960-fr.png)
+
+| When the computer stopped | What the owner sees at the next opening |
+| --- | --- |
+| Before the file was written | Nothing: nothing was sent, and the sale is still *Payée* |
+| After the file, before the database saved it | *L'annulation du reçu … n'est pas terminée*, with **Ouvrir le reçu** |
+| After the database saved it | *L'annulation … est bien enregistrée*, and the amount to give back. The file is gone |
+
+- **At once.** If a cancellation is waiting, Cella opens **Ventes** for the owner instead of Produits. The notice is at
+  the top of the till and of the history, even if the filters hide the sale.
+- **Never by itself.** Opening a page only asks the database what happened. On the receipt, the owner clicks
+  **Réessayer**, which sends exactly the same request, or **Garder la vente**, which first checks that the sale was
+  not already cancelled.
+- **Only by the person who asked.** The file names them, and the request is never sent for someone else. A cashier
+  sees nothing about it, and the file waits untouched. *Changer* is allowed, because nothing can be lost.
+- **One at a time.** While one waits, another sale cannot be cancelled. The message says so.
+- **Backups.** A backup or a restore refuses while a cancellation is waiting (`REQUEST_PENDING`), and no cancellation
+  can start during one.
+- **A file that cannot be used** (damaged, from another shop, or for an unknown sale) is never guessed or deleted. The
+  owner sets it aside, and it becomes [evidence](RECOVERY_EVIDENCE.md).
+
+```properties
+format=1
+operationId=<UUID>
+shopId=<UUID>
+saleId=<UUID>
+deviceId=<UUID>
+performedBy=<UUID of the owner>
+reason=Erreur de caisse
+```
+
+The file is written under a temporary name, forced to disk, then renamed in one step. Do not edit it.
+
+**Tests:** `CancelRecoveryTest` (17), `PendingCancellationStoreTest` (4), and `CancelForcedCloseDrillTest` (3), which kills a
+real Cella process just before and just after the database saves the cancellation.
 
 ## Review correction — pending checkout ownership
 

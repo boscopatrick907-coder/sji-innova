@@ -20,8 +20,8 @@ not make backups.** Nothing changes on screen yet. Backup (OFF-03a3) and restore
   2. It gives up this Cella's shared lock and tries to take an exclusive one. If another Cella holds
      the folder, even an idle one, it takes its shared lock back and refuses: « Another Cella has this
      shop open. Close it, then try again. »
-  3. It then takes the stock, checkout and import leases, in that order. If a receipt, sale or import
-     is in progress, or the import screen is open, it gives everything back and refuses: « Finish the
+  3. It then takes the stock, checkout, cancellation and import leases, in that order. If a receipt, sale,
+     cancellation or import is in progress, or the import screen is open, it gives everything back and refuses: « Finish the
      operation in progress first. »
   4. When maintenance ends, it releases the leases and takes the shared lock back, and the paused work
      goes on.
@@ -43,7 +43,7 @@ not make backups.** Nothing changes on screen yet. Backup (OFF-03a3) and restore
 | `shell/DataFolderCoordinator` | One per folder per process, with one lock-file handle shared by every window: on Linux, closing any second handle to a file drops the process's lock. Provides `join()` (membership; the last one to close lets go), `beginMaintenance(drain)`, `Maintenance.openDatabase()` and `Maintenance.close()`. |
 | `DesktopApplication.openShop` | Cella's start-up: joins the folder, then finishes, undoes or runs a restore (OFF-03b3a, `RESTORE_RUN.md`), then loads the shop. The membership lasts until Cella exits; the system then releases the lock. |
 
-**Lock order:** maintenance first, then the stock, checkout and import leases. Never begin maintenance
+**Lock order:** maintenance first, then the stock, checkout, cancellation and import leases. Never begin maintenance
 while holding one of those. Close a `Maintenance` on the thread that began it.
 
 **Swapping the locks is not atomic.** Another Cella may take the folder in the gap. The coordinator
