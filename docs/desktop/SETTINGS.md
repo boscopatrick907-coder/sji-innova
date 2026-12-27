@@ -292,3 +292,13 @@ startup and post-backup checks already specified above.
 The sidebar brand uses its labels' natural heights and smaller gaps in the compact window, leaving
 room for the entire reminder and its action. The layout regression checks that the parent container
 does not clip the button at 960×600, including after resizing from a wider window.
+
+**In every window, with any number of entries.** Since the logins, the owner has six entries, and their name takes
+room at the bottom. In a window maximised on a 1366×768 screen, the reminder was cut (left). `ShellPanel.doLayout` now
+calculates the room instead of using a fixed height: first the empty space and the two lines at the bottom go, then
+the entries get closer, never under 30 pixels (right). A seventh entry, such as the customers page, fits too.
+
+![The menu before and after, in a window maximised on a 1366×768 screen](images/sidebar-before-after-1366-fr.png)
+
+`everyEntryTheReminderAndTheUserFitInEveryWindowEvenWithOneMoreEntry` checks this for window heights from 553 to 900
+pixels inside the title bar, in both widths of the menu, with six and seven entries, in French and English.
