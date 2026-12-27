@@ -11,8 +11,8 @@ The shell is the Cella main window, its navigation, and the local start-up
 | Other | `~/.cella` |
 
 Files inside: `cella.db` (SQLite database), `shop-id.txt` (the development shop ID),
-`logs/cella-0.log` (error log, see below) and, only while a sale is being sent,
-`pending-checkout.txt` (see [the sales screen](SALES_SCREEN.md)).
+`logs/cella-0.log` (error log, see below) and, only while a sale or a cancellation is being sent,
+`pending-checkout.txt` or `pending-cancellation.properties` (see [the sales screen](SALES_SCREEN.md)).
 
 **Override (for tests and developers)**, in this order of priority:
 

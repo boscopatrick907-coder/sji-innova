@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.BorderFactory;
@@ -35,24 +36,26 @@ import javax.swing.SwingWorker;
 /**
  * C1: the bottom of a receipt, where the owner can cancel a sale. The question is asked on the page, not in a
  * window: it says what will happen and needs a reason. The work runs in the background, and nothing can be
- * clicked meanwhile. A cashier's receipt does not contain this panel. All methods must be called on the Swing
- * event thread.
+ * clicked meanwhile. A cashier's receipt does not contain this panel.
+ *
+ * <p>C2: a cancellation without a certain answer waits on the disk, also after a restart. Its receipt then opens on
+ * WAITING: the owner sends exactly the same request again, or keeps the sale. Nothing is ever sent by itself. All
+ * methods must be called on the Swing event thread.
  */
 final class CancelSalePanel extends JPanel {
     private static final Logger LOG = Logger.getLogger(CancelSalePanel.class.getName());
     /** The receipt already lists every line, so the question names only the first ones. */
     private static final int NAMED_ITEMS = 3;
 
-    private enum Step { HIDDEN, OFFERED, ASKING, SENDING, UNCERTAIN }
+    private enum Step { HIDDEN, OFFERED, ASKING, SENDING, WAITING }
 
     private final ResourceBundle messages;
     private final Locale locale;
     private final NumberFormat money;
-    private final Function<Request, Outcome> cancel;
+    private final SaleCancellation cancellation;
     private final Function<SaleItem, String> quantity;
-    private final Consumer<Outcome> onCancelled;
-    private final Runnable onLeftUncertain;
-    private final Consumer<Boolean> onBusy;
+    private final Runnable onSending;
+    private final Consumer<Outcome> onAnswered;
 
     private final JButton offer;
     private final JButton confirm;
@@ -68,22 +71,21 @@ final class CancelSalePanel extends JPanel {
     private Step step = Step.HIDDEN;
     private SaleState sale;
     private UUID operationId;   // chosen when the question opens; every retry uses the same one
-    private Request sent;       // kept only while its outcome is uncertain, to send exactly the same again
+    private Request waiting;    // the request on the disk, for this sale or another one, or null
+    private boolean unsure;     // true if the database could not say what happened to it
 
     /**
-     * {@code cancel} runs in the background; {@code quantity} writes one line's quantity, such as "2 bags".
-     * {@code onCancelled} gets {@link Outcome.Cancelled} or {@link Outcome.AlreadyCancelled};
-     * {@code onLeftUncertain} runs when the person leaves an uncertain answer.
+     * {@code cancellation} is used in the background; {@code quantity} writes one line's quantity, such as "2 bags".
+     * {@code onSending} runs when the page is locked, and {@code onAnswered} after every answer.
      */
-    CancelSalePanel(ResourceBundle messages, Function<Request, Outcome> cancel, Function<SaleItem, String> quantity,
-                    Consumer<Outcome> onCancelled, Runnable onLeftUncertain, Consumer<Boolean> onBusy) {
+    CancelSalePanel(ResourceBundle messages, SaleCancellation cancellation, Function<SaleItem, String> quantity,
+                    Runnable onSending, Consumer<Outcome> onAnswered) {
         super(new BorderLayout());
         this.messages = Objects.requireNonNull(messages, "messages");
-        this.cancel = Objects.requireNonNull(cancel, "cancel");
+        this.cancellation = Objects.requireNonNull(cancellation, "cancellation");
         this.quantity = Objects.requireNonNull(quantity, "quantity");
-        this.onCancelled = Objects.requireNonNull(onCancelled, "onCancelled");
-        this.onLeftUncertain = Objects.requireNonNull(onLeftUncertain, "onLeftUncertain");
-        this.onBusy = Objects.requireNonNull(onBusy, "onBusy");
+        this.onSending = Objects.requireNonNull(onSending, "onSending");
+        this.onAnswered = Objects.requireNonNull(onAnswered, "onAnswered");
         this.locale = "fr".equals(messages.getLocale().getLanguage()) ? Locale.FRANCE : Locale.ENGLISH;
         this.money = NumberFormat.getIntegerInstance(locale);
 
@@ -92,7 +94,7 @@ final class CancelSalePanel extends JPanel {
         close = named(CatalogStyle.arrowButton(t("sales.cancel.back"), false, true), "receiptCancelBack");
         offer.addActionListener(event -> ask());
         confirm.addActionListener(event -> confirmed());
-        close.addActionListener(event -> closeQuestion());
+        close.addActionListener(event -> closed());
         reason.addActionListener(event -> confirm.requestFocusInWindow());   // Enter does not cancel a sale by itself
 
         setOpaque(false);
@@ -109,49 +111,79 @@ final class CancelSalePanel extends JPanel {
         boolean same = sale != null && sale.sale().id().equals(state.sale().id());
         sale = Objects.requireNonNull(state, "state");
         if (step == Step.SENDING && same) return;       // the answer on its way decides
-        if (!same) {
+        boolean cancellable = !state.voided() && state.sale().paymentMethod() == PaymentMethod.CASH;
+        boolean waitsHere = waiting != null && waiting.sale().sale().id().equals(state.sale().id());
+        if (!same || step == Step.WAITING) {
             reason.setText("");
             problem.setText("");
-            sent = null;
         }
-        boolean cancellable = !state.voided() && state.sale().paymentMethod() == PaymentMethod.CASH;
         if (!cancellable) step = Step.HIDDEN;
-        else if (!same || step == Step.HIDDEN) step = Step.OFFERED;
+        else if (waitsHere) askAboutWaiting();
+        else if (!same || step == Step.HIDDEN || step == Step.WAITING) step = Step.OFFERED;
         update();
+    }
+
+    /** C2: the request found on the disk, checked with the database, or null if none waits. */
+    void showWaiting(Request found) {
+        waiting = found;
+        unsure = false;
+        if (sale != null) show(sale);
+    }
+
+    /** The request waiting on the disk, as far as this page knows, or null. */
+    Request waiting() { return waiting; }
+
+    private void askAboutWaiting() {
+        step = Step.WAITING;
+        describe();
+        reason.setText(waiting.details().reason());
+        say(FeedbackStrip.Tone.WARNING, t(!cancellation.isMine(waiting) ? "sales.cancel.waiting.other"
+                : unsure ? "sales.cancel.error.uncertain" : "sales.cancel.waiting"));
     }
 
     boolean isBusy() { return step == Step.SENDING; }
 
-    /** True while leaving would lose a question or an answer. */
-    boolean hasOpenWork() { return step == Step.ASKING || step == Step.SENDING || step == Step.UNCERTAIN; }
+    /** True while leaving would lose a question or an answer. A waiting request is not lost: it is on the disk. */
+    boolean hasOpenWork() { return step == Step.ASKING || step == Step.SENDING; }
 
     /** Closes the question if it is open, and says whether it was. Not while a cancellation is on its way. */
     boolean closeQuestion() {
-        if (step != Step.ASKING && step != Step.UNCERTAIN) return false;
-        boolean uncertain = step == Step.UNCERTAIN;
+        if (step != Step.ASKING) return false;
         step = Step.OFFERED;
-        sent = null;
         problem.setText("");
         update();
         offer.requestFocusInWindow();
-        if (uncertain) onLeftUncertain.run();           // reading the sale again tells what really happened
         return true;
+    }
+
+    /** The second button: closes the question, or keeps the sale whose cancellation is waiting. */
+    private void closed() {
+        if (step != Step.WAITING) {
+            closeQuestion();
+            return;
+        }
+        Request request = waiting;
+        run(request, "sales.cancel.checking", () -> cancellation.giveUp(request));
     }
 
     private void ask() {
         if (step != Step.OFFERED) return;
         step = Step.ASKING;
         operationId = UUID.randomUUID();
-        title.setText(t("sales.cancel.title", sale.sale().receiptNumber()));
-        effect.setText(t("sales.cancel.effect", itemsText(sale.sale().items()), money.format(sale.sale().totalAmount())));
+        describe();
         problem.setText("");
         update();
         reason.requestFocusInWindow();
     }
 
+    private void describe() {
+        title.setText(t("sales.cancel.title", sale.sale().receiptNumber()));
+        effect.setText(t("sales.cancel.effect", itemsText(sale.sale().items()), money.format(sale.sale().totalAmount())));
+    }
+
     private void confirmed() {
-        if (step == Step.UNCERTAIN) {
-            send(sent);
+        if (step == Step.WAITING) {
+            if (cancellation.isMine(waiting)) send(waiting);        // exactly the same request
             return;
         }
         if (step != Step.ASKING) return;                // a second click while the first is on its way
@@ -162,7 +194,7 @@ final class CancelSalePanel extends JPanel {
             reason.requestFocusInWindow();
             return;
         }
-        send(new Request(operationId, sale, why));
+        send(cancellation.request(operationId, sale, why));
     }
 
     /** "Basmati (2 bags), Soap (3 pieces)", and for a long receipt how many more lines there are. */
@@ -172,13 +204,15 @@ final class CancelSalePanel extends JPanel {
         return items.size() <= NAMED_ITEMS ? named : t("sales.cancel.more", named, items.size() - NAMED_ITEMS);
     }
 
-    private void send(Request request) {
+    private void send(Request request) { run(request, "sales.cancel.running", () -> cancellation.send(request)); }
+
+    private void run(Request request, String runningKey, Supplier<Outcome> work) {
         step = Step.SENDING;
-        say(FeedbackStrip.Tone.INFO, t("sales.cancel.running"));
+        say(FeedbackStrip.Tone.INFO, t(runningKey));
         update();
-        onBusy.accept(true);
+        onSending.run();
         new SwingWorker<Outcome, Void>() {
-            @Override protected Outcome doInBackground() { return cancel.apply(request); }
+            @Override protected Outcome doInBackground() { return work.get(); }
 
             @Override protected void done() {
                 Outcome outcome;
@@ -196,34 +230,41 @@ final class CancelSalePanel extends JPanel {
     }
 
     private void answered(Request request, Outcome outcome) {
-        sent = null;
-        step = Step.ASKING;
         problem.setText("");
         switch (outcome) {
-            case Outcome.Cancelled done -> finished(done);
-            case Outcome.AlreadyCancelled earlier -> finished(earlier);
             case Outcome.NotCancelled failed -> {
                 LOG.log(Level.WARNING, "A sale was not cancelled", failed.cause());
+                boolean wasWaiting = request.equals(waiting);
+                if (failed.why().sent()) waiting = null;            // the answer is certain: nothing waits any more
+                step = wasWaiting && waiting != null ? Step.WAITING : Step.ASKING;
+                operationId = request.details().operationId();      // the next try is the same operation
                 say(FeedbackStrip.Tone.ERROR, t(switch (failed.why()) {
                     case OWNER_ONLY -> "sales.cancel.error.ownerOnly";
                     case REFUSED -> "sales.cancel.error.refused";
                     case NOT_SAVED -> "sales.cancel.error.notSaved";
+                    case NOT_KEPT -> "sales.cancel.error.notKept";
+                    case ANOTHER_WAITING -> "sales.cancel.error.anotherWaiting";
+                    case BUSY -> "sales.cancel.error.busy";
                 }));
             }
             case Outcome.Uncertain unknown -> {
                 LOG.log(Level.WARNING, "No certain answer for a cancelled sale", unknown.cause());
-                step = Step.UNCERTAIN;
-                sent = request;
-                say(FeedbackStrip.Tone.WARNING, t("sales.cancel.error.uncertain"));
+                waiting = request;
+                unsure = true;
+                askAboutWaiting();
             }
+            case Outcome.Cancelled done -> settled();
+            case Outcome.AlreadyCancelled earlier -> settled();
+            case Outcome.Kept kept -> settled();
         }
         update();
-        onBusy.accept(false);
+        onAnswered.accept(outcome);                     // shows the sale as it is now, here too
     }
 
-    private void finished(Outcome outcome) {
+    private void settled() {
+        waiting = null;
         reason.setText("");
-        onCancelled.accept(outcome);                    // shows the cancelled sale here too, which hides the question
+        step = Step.OFFERED;
     }
 
     private JPanel buildQuestion() {
@@ -264,13 +305,18 @@ final class CancelSalePanel extends JPanel {
 
     /** The one place that decides what is shown and what can be clicked. */
     private void update() {
-        boolean open = step == Step.ASKING || step == Step.SENDING || step == Step.UNCERTAIN;
+        boolean open = step == Step.ASKING || step == Step.SENDING || step == Step.WAITING;
+        boolean canClick = step == Step.ASKING || step == Step.WAITING;
         offerRow.setVisible(step == Step.OFFERED);
         question.setVisible(open);
-        reason.setEnabled(step == Step.ASKING);         // an uncertain request must be repeated as it was
-        confirm.setEnabled(step == Step.ASKING || step == Step.UNCERTAIN);
-        confirm.setText(t(step == Step.UNCERTAIN ? "sales.cancel.retry" : "sales.cancel.confirm"));
-        close.setEnabled(step == Step.ASKING || step == Step.UNCERTAIN);
+        reason.setEnabled(step == Step.ASKING);         // a waiting request must be repeated as it was
+        confirm.setEnabled(canClick);
+        close.setEnabled(canClick);
+        if (canClick) {
+            confirm.setText(t(step == Step.WAITING ? "sales.cancel.retry" : "sales.cancel.confirm"));
+            confirm.setVisible(step == Step.ASKING || cancellation.isMine(waiting));
+            close.setText(t(step == Step.WAITING ? "sales.cancel.keep" : "sales.cancel.back"));
+        }
         setVisible(step != Step.HIDDEN);
         revalidate();
         repaint();

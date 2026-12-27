@@ -38,5 +38,6 @@ A cashier may change a price inside the basket, because bargaining is normal. Th
 - A PIN controls what people do inside Cella. It does not encrypt the shop folder: someone with full access to
   the computer can copy the database.
 - A shop without an owner lets the first person create that account. Do this before handing over the computer.
+- A cancellation the owner left unfinished waits for them, and blocks nothing at the till ([C2](SALES_SCREEN.md)).
 - A stock correction the owner left unfinished blocks deliveries until the owner signs in and finishes it.
 - Schema 11: older Cella versions refuse the shop and its new backups. Make a backup before updating.

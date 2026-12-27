@@ -14,7 +14,7 @@ BackupService.Backup backup = new BackupService(location, shopId, deviceId, coor
 
 1. **Refuses a destination inside the shop's data folder** (`DESTINATION_REFUSED`).
 2. **Enters exclusive folder maintenance.** It pauses all work, takes the folder alone, and holds the
-   stock, checkout and import leases. If another Cella is open, or an operation is running, the
+   stock, checkout, cancellation and import leases. If another Cella is open, or an operation is running, the
    coordinator refuses (`OTHER_INSTANCE`, `OPERATION_RUNNING`), and nothing is written.
 3. **Under that hold, refuses unresolved work:**
    - a saved request (`REQUEST_PENDING`, naming the file);
@@ -127,7 +127,7 @@ joined to its folder.
 | `aBackupHoldsTheSnapshotTheShopIdThePhotosAndTheDecidedEvidenceEachWithItsChecksum` | The file name and entries, the decided set-aside file and its decision, nothing else (no device ID, locks, logs), the manifest's identity, source computer and evidence inventory, every size and SHA-256, the database's stock, and the success record naming this archive |
 | `theLastBackupIsReadWithItsAgeAndAnUnreadableRecordCountsAsNone` | None before a backup; then the backup ID, file, SHA-256, time and age; an unreadable record counts as none |
 | `aBackupChangesNothingInTheShopAndNormalWorkGoesOnAfterwards` | Only the success record is added; afterwards, writes, operations and the import screen work again |
-| `noBackupWhileARequestIsSavedAndTheRequestIsNamed` | Each of the four saved requests |
+| `noBackupWhileARequestIsSavedAndTheRequestIsNamed` | Each of the five saved requests, a cancellation included (C2) |
 | `noBackupWhileASetAsideFileHasNoDecisionThenItWorksOnceDecided` | `EVIDENCE_UNRESOLVED`, then backed up with its decision |
 | `noBackupWhileAnotherCellaHasTheShopOpen` | An idle second process: `OTHER_INSTANCE`, nothing written |
 | `noBackupWhileAnOperationIsInProgressOrTheImportScreenIsOpen` | `OPERATION_RUNNING` |

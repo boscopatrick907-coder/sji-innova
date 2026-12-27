@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
-import java.util.function.Function;
+import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -96,28 +96,45 @@ final class SaleDetailsPanel extends JPanel {
     }
 
     /**
-     * For the owner only: adds the button that cancels a sale. {@code cancel} runs in the background;
-     * {@code onSaleChanged} runs when the saved sales should be read again.
+     * For the owner only: adds the button that cancels a sale. {@code onSending} runs when a request leaves, and
+     * {@code onAnswered} after every answer.
      */
-    void allowCancelling(Function<SaleCancellation.Request, SaleCancellation.Outcome> cancel, Runnable onSaleChanged) {
+    void allowCancelling(SaleCancellation cancellation, Runnable onSending, Consumer<SaleCancellation.Outcome> onAnswered) {
         if (cancelSale != null) throw new IllegalStateException("Already allowed");
-        cancelSale = new CancelSalePanel(messages, cancel, this::quantityText, outcome -> {
-            if (outcome instanceof SaleCancellation.Outcome.Cancelled done) {
-                show(done.sale());
-                answerStrip.setTone(FeedbackStrip.Tone.SUCCESS);
-                answer.setText(t("sales.cancel.done", money.format(done.sale().sale().totalAmount())));
-            } else if (outcome instanceof SaleCancellation.Outcome.AlreadyCancelled earlier) {
-                show(earlier.sale());
-                answerStrip.setTone(FeedbackStrip.Tone.INFO);
-                answer.setText(t("sales.cancel.already"));
-            }
+        cancelSale = new CancelSalePanel(messages, cancellation, this::quantityText, () -> {
+            back.setEnabled(false);
+            answer.setText("");
+            onSending.run();
+        }, outcome -> {
             back.setEnabled(true);
-            back.requestFocusInWindow();
-            onSaleChanged.run();
-        }, onSaleChanged, busy -> back.setEnabled(!busy));
+            switch (outcome) {
+                case SaleCancellation.Outcome.Cancelled done -> answered(done.sale(), FeedbackStrip.Tone.SUCCESS,
+                        t("sales.cancel.done", money.format(done.sale().sale().totalAmount())));
+                case SaleCancellation.Outcome.AlreadyCancelled earlier ->
+                        answered(earlier.sale(), FeedbackStrip.Tone.INFO, t("sales.cancel.already"));
+                case SaleCancellation.Outcome.Kept kept ->
+                        answered(kept.sale(), FeedbackStrip.Tone.INFO, t("sales.cancel.kept"));
+                case SaleCancellation.Outcome.NotCancelled failed -> { }        // the question says why
+                case SaleCancellation.Outcome.Uncertain unknown -> { }
+            }
+            onAnswered.accept(outcome);
+        });
         body.add(cancelSale, BorderLayout.SOUTH);
         if (shown != null) cancelSale.show(shown);
     }
+
+    private void answered(SaleState sale, FeedbackStrip.Tone tone, String text) {
+        show(sale);
+        answerStrip.setTone(tone);
+        answer.setText(text);
+        back.requestFocusInWindow();
+    }
+
+    /** C2: the cancellation found waiting on the disk, for this sale or another one, or null. */
+    void showWaiting(SaleCancellation.Request request) { cancelSale.showWaiting(request); }
+
+    /** The cancellation waiting on the disk, as far as this page knows, or null. */
+    SaleCancellation.Request waiting() { return cancelSale == null ? null : cancelSale.waiting(); }
 
     /** Shows one saved sale. Calling it again with a newer read of the same sale updates the page. */
     void show(SaleState state) {

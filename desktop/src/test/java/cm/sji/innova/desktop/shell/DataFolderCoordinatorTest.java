@@ -13,6 +13,7 @@ import cm.sji.innova.core.product.photo.ProductPhotoService;
 import cm.sji.innova.desktop.DesktopApplication;
 import cm.sji.innova.desktop.TestChildProcess;
 import cm.sji.innova.desktop.catalog.importing.PendingImportStore;
+import cm.sji.innova.desktop.sales.CheckoutFileLease;
 import cm.sji.innova.desktop.sales.PendingCheckoutStore;
 import cm.sji.innova.desktop.stock.FilePendingReceiptStore;
 import java.awt.image.BufferedImage;
@@ -388,11 +389,15 @@ class DataFolderCoordinatorTest {
             assertThrows(java.util.concurrent.ExecutionException.class,
                     () -> other.submit(() -> new PendingCheckoutStore(location.pendingCheckoutFile()).load()).get(10, TimeUnit.SECONDS),
                     "A cash sale cannot start");
+            assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> other.submit(() -> CheckoutFileLease.acquire(location.pendingCancellationFile())).get(10, TimeUnit.SECONDS),
+                    "A cancellation cannot start");
             assertThrows(PendingImportStore.BusyException.class, () -> new PendingImportStore(location.directory(), shop.shopId()),
                     "The import screen cannot open");
         }
         other.submit(() -> new FilePendingReceiptStore(receipt).load()).get(10, TimeUnit.SECONDS);
         other.submit(() -> new PendingCheckoutStore(location.pendingCheckoutFile()).load()).get(10, TimeUnit.SECONDS);
+        other.submit(() -> { CheckoutFileLease.acquire(location.pendingCancellationFile()).close(); return null; }).get(10, TimeUnit.SECONDS);
         new PendingImportStore(location.directory(), shop.shopId()).close();
     }
 

@@ -11,6 +11,7 @@ public enum EvidenceKind {
     STOCK_RECEIPT(".properties", "pending-stock-receipt-damaged-", "pending-stock-receipt-set-aside-"),
     STOCK_CORRECTION(".properties", "pending-stock-adjustment-damaged-", "pending-stock-adjustment-set-aside-"),
     CASH_SALE(".txt", "pending-checkout-damaged-"),
+    SALE_CANCELLATION(".properties", "pending-cancellation-damaged-", "pending-cancellation-set-aside-"),
     CSV_IMPORT(".properties", "pending-csv-set-aside-");
 
     private final String suffix;

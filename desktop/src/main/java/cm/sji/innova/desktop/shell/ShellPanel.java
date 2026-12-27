@@ -105,7 +105,8 @@ public final class ShellPanel extends JPanel {
         show(Page.LOADING);
     }
 
-    private record Opened(AppContext shop, java.util.List<cm.sji.innova.core.staff.StaffMember> people) { }
+    private record Opened(AppContext shop, java.util.List<cm.sji.innova.core.staff.StaffMember> people,
+                          boolean cancellationWaiting) { }
 
     /** Opens the shop data in the background, then asks who is there, or shows the error page. */
     public void start() {
@@ -135,7 +136,8 @@ public final class ShellPanel extends JPanel {
                 AppContext shop = open.call();           // runs OFF the event thread
                 staffDirectory = new cm.sji.innova.core.persistence.SqliteStaffDirectory(
                         new cm.sji.innova.core.persistence.SqliteDatabase(shop.location().databaseFile()));
-                return new Opened(shop, staffDirectory.list(shop.shopId()));
+                return new Opened(shop, staffDirectory.list(shop.shopId()),
+                        java.nio.file.Files.exists(shop.location().pendingCancellationFile()));
             }
             @Override protected void done() {   // runs ON the event thread
                 try {
@@ -157,6 +159,8 @@ public final class ShellPanel extends JPanel {
                 opened.people(), member -> {
                     signInPage.removeAll();
                     showMain(AppContextLoader.signedIn(opened.shop(), member));
+                    // C2: an owner whose cancellation was cut short sees it at once, at the top of Ventes.
+                    if (member.isOwner() && opened.cancellationWaiting()) selectScreen("sales");
                 }), BorderLayout.CENTER);
         show(Page.SIGN_IN);
     }

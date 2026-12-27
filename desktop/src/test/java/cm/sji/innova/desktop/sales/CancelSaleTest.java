@@ -70,6 +70,7 @@ class CancelSaleTest {
     private FlakySaleRepository repository;
     private StaffMember owner;
     private SaleService sales;
+    private PendingCancellationStore store;
     private Product cement;
     private Sale sale;
 
@@ -82,6 +83,7 @@ class CancelSaleTest {
         owner = new SqliteStaffDirectory(database).createOwner(shop, "Awa", "4826").owner();
         repository = new FlakySaleRepository(new SqliteSaleRepository(database, owner.id()));
         sales = new SaleService(StaffPermissions.sales(repository, owner), new SqliteProductRepository(database));
+        store = new PendingCancellationStore(directory.resolve("pending-cancellation.properties"));
         cement = products.create(shop, "Cement", 28_000, null, 20_000L, null, "bag", Map.of());
         stock.receive(UUID.randomUUID(), shop, cement.id(), device, 10_000, "Delivery");
         sale = sell("REC-1", new SaleItemRequest(cement.id(), 2_000));
@@ -270,7 +272,7 @@ class CancelSaleTest {
             assertTrue(words(panel, "receiptCancelProblem").startsWith("The cancellation could not be confirmed. It may have been saved."));
             assertEquals("Try again", button(panel, "receiptCancelConfirm").getText());
             assertFalse(reason(panel).isEnabled(), "The same request, with the same reason");
-            assertTrue(panel.hasOpenWork());
+            assertFalse(panel.hasOpenWork(), "Leaving loses nothing: the request is on the disk");
             return null;
         });
         assertEquals(10_000, cementLeft(), "It was saved, but the page does not know that yet");
@@ -286,7 +288,7 @@ class CancelSaleTest {
     }
 
     @Test
-    void leavingAnUncertainAnswerReadsTheSaleAgainAndShowsWhatReallyHappened() throws Exception {
+    void keepingASaleWithAnUncertainAnswerFirstChecksWhatReallyHappened() throws Exception {
         SalesHistoryPanel panel = openReceipt("REC-1", Locale.ENGLISH);
         edt(() -> { button(panel, "receiptCancel").doClick(); return null; });
         repository.failAfterVoiding = true;
@@ -302,20 +304,25 @@ class CancelSaleTest {
             assertFalse(find(panel, CancelSalePanel.class, null).isVisible());
             return null;
         });
+        assertEquals("Sale cancelled. The items are back in stock. Give 56,000 FCFA back to the customer.",
+                edt(() -> words(panel, "receiptCancelAnswer")), "It had been saved, so the owner is not told that the sale was kept");
+        assertEquals(1, repository.voids.size(), "Nothing was sent again");
     }
 
     @Test
     void theCoreRefusesACashierEvenIfAPageAsked() throws Exception {
         StaffMember jean = new SqliteStaffDirectory(database).addCashier(shop, owner.id(), "Jean", "7391");
         SaleService till = new SaleService(StaffPermissions.sales(repository, jean), new SqliteProductRepository(database));
-        var request = new SaleCancellation.Request(UUID.randomUUID(), saved(), "Mine");
+        var fromTheTill = new SaleCancellation(till, store, shop, device, jean.id());
+        var request = fromTheTill.request(UUID.randomUUID(), saved(), "Mine");
 
-        var refused = assertInstanceOf(Outcome.NotCancelled.class, new SaleCancellation(till, shop, device, jean.id()).send(request));
+        var refused = assertInstanceOf(Outcome.NotCancelled.class, fromTheTill.send(request));
         assertEquals(SaleCancellation.Why.OWNER_ONLY, refused.why());
-        var borrowed = assertInstanceOf(Outcome.NotCancelled.class, new SaleCancellation(sales, shop, device, jean.id()).send(request));
+        var borrowed = assertInstanceOf(Outcome.NotCancelled.class, new SaleCancellation(sales, store, shop, device, jean.id()).send(request));
         assertEquals(SaleCancellation.Why.REFUSED, borrowed.why(), "The owner cannot cancel in someone else's name");
         assertEquals(List.of(), repository.voids);
         assertEquals(8_000, cementLeft());
+        assertFalse(store.exists(), "A certain refusal leaves nothing waiting");
     }
 
     // ----- The page -----
@@ -436,7 +443,7 @@ class CancelSaleTest {
         ResourceBundle french = Messages.load(Locale.FRENCH).bundle();
         ResourceBundle english = Messages.load(Locale.ENGLISH).bundle();
         List<String> keys = english.keySet().stream().filter(key -> key.startsWith("sales.cancel.")).sorted().toList();
-        assertEquals(17, keys.size());
+        assertEquals(32, keys.size());
         assertEquals(keys, french.keySet().stream().filter(key -> key.startsWith("sales.cancel.")).sorted().toList());
         for (String key : keys) {
             assertFalse(french.getString(key).isBlank() || english.getString(key).isBlank(), key);
@@ -473,7 +480,7 @@ class CancelSaleTest {
         ResourceBundle bundle = Messages.load(locale).bundle();
         SalesHistoryPanel panel = edt(() -> {
             SalesHistoryPanel created = new SalesHistoryPanel(sales, shop, bundle, () -> { });
-            created.allowCancelling(device, owner.id(), created::reload);
+            created.allowCancelling(new SaleCancellation(sales, store, shop, device, owner.id()), created::reload, () -> { }, () -> true);
             created.reload();
             return created;
         });
