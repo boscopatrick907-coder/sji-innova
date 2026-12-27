@@ -6,7 +6,7 @@ Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details
 
 - [ ] **Today:** give Jean Pascal access to the GitHub project
 - [ ] **Today:** write the defense date in [README.md](README.md)
-- [ ] **P2** Windows installer
+- [x] **P2** Windows installer: see [how to get it](../desktop/INSTALLER.md). Still to do by hand: try it on two laptops
 - [ ] **P1** Receipt layout *(wait for Jean Pascal's J3)*
 - [ ] **P3** Print button and shop name *(wait for Charles's C1 and Willy's W1)*
 - [ ] **P4** Freeze, final test and rehearsals, with everyone
