@@ -12,10 +12,28 @@ removes the stock in the same database transaction. The screen never calls `Stoc
    the same variant again adds one more unit to its line.
 3. Click a quantity, or select the line and type, then press Enter. Delete or **Remove line** removes
    a line. Pieces and bags must be whole; kg and litres accept three decimals, with a comma or a dot.
-4. Click **Take cash payment**, then **Yes, cash received**.
+4. Click **Take payment** (*Encaisser*). The question takes the place of the products, and the whole basket stays
+   visible beside it. Click **Yes, cash received**, or **Back** to change the basket.
+
+![The question before a sale is saved, 960×600](images/sales-confirm-960-fr.png)
 
 The saved receipt reference and total appear after the sale, and the stock column is read again.
 Buying prices are never shown: a basket line does not even contain one.
+
+## A double click never confirms a sale (C3a)
+
+Before C3a, **Oui, espèces reçues** appeared exactly where **Encaisser** was. The second click of a double click
+confirmed the cash before anybody could read the question.
+
+- **The question is on the left,** in `PaymentPanel`. Nothing that saves a sale is under the mouse after *Encaisser*.
+- **The way back is protected too.** After an answer, the products are under the mouse again. For half a second, a
+  mouse click there adds nothing, so a double click on an answer cannot put a product in the next basket. The keyboard
+  is never held back.
+- **The basket keeps its room.** While it is locked, *Retirer la ligne*, *Prix catalogue* and their hint are hidden:
+  they could do nothing. At 960×600 three lines are visible, where almost none was before.
+- **While the sale is being saved,** the question stays with its buttons off, and the products come back with the answer.
+
+**Tests:** `PaymentPanelTest` (9) sends real mouse clicks to whatever is at that point of the page, at both window sizes.
 
 ## Exact amounts
 
@@ -107,6 +125,7 @@ Everything is in `desktop/src/main/java/cm/sji/innova/desktop/sales/`.
 | `PendingCheckoutStore` | The file above |
 | `Checkout` | The safety rules, with no screen code |
 | `SalesPanel` | The page: what can be clicked at each moment |
+| `PaymentPanel` | The question before a sale is saved, in the place of the products (C3a) |
 | `SaleHistoryFilter` | Sorting and filtering saved sales, with no screen code |
 | `SalesHistoryPanel` | The saved sales page, shown inside `SalesPanel` |
 | `SaleDetailsPanel` | One saved receipt, shown inside `SalesHistoryPanel` |

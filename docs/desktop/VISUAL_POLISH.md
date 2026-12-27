@@ -101,8 +101,8 @@ Applied Patrick's seven-point UI review on top of main `9ca358e`:
   are hidden; they reappear when there is an explanation to read.
 - Sales uses approximately 60/40 side-by-side product selection and basket. The
   basket shows product, editable quantity and line total; saved unit-price context
-  appears under the product name. Total, cash confirmation, retry/recovery and
-  Encaisser stay inside the basket. No empty footer card remains beneath the page.
+  appears under the product name. Total, retry/recovery and Encaisser stay inside
+  the basket. Since C3a the cash question takes the place of the products. No empty footer card remains beneath the page.
 - Removed the redundant tiny section bar. Products, Stock, Sales, import and form
   views have their own title and relevant actions. The sidebar gradient is intact.
 - The slightly darker warm page background distinguishes white content cards;
