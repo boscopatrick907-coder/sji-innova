@@ -1,0 +1,19 @@
+name,model_reference,category,unit,buying_price,selling_price
+Riz parfumé 5 kg,RIZ-5,Alimentation,bag,3800,4500
+Riz parfumé 25 kg,RIZ-25,Alimentation,bag,17500,20000
+Haricots rouges,HAR-V,Alimentation,kg,850,1100
+Sucre en poudre,SUC-V,Alimentation,kg,700,850
+Farine de blé,FAR-V,Alimentation,kg,480,600
+Huile végétale en vrac,HUI-V,Alimentation,litre,1100,1400
+Spaghetti 500 g,SPA-500,Alimentation,piece,350,450
+Sardines en boîte,SAR-1,Alimentation,piece,450,600
+Lait en poudre 400 g,LAI-400,Petit déjeuner,piece,2100,2500
+Thé en sachets (25),THE-25,Petit déjeuner,piece,600,800
+Eau minérale 1.5 L,EAU-15,Boissons,piece,300,400
+Jus d'ananas 1 L,JUS-1,Boissons,piece,800,1000
+Savon de ménage,SAV-1,Entretien,piece,350,500
+Lessive en poudre 1 kg,LES-1,Entretien,piece,1200,1500
+Eau de javel 1 L,JAV-1,Entretien,piece,500,700
+Dentifrice 100 ml,DEN-100,Hygiène,piece,700,1000
+Papier hygiénique (4),PAP-4,Hygiène,piece,900,1200
+Cahier 200 pages,CAH-200,Papeterie,piece,400,600

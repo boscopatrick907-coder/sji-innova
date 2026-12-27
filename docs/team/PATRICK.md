@@ -7,8 +7,8 @@ Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details
 - [ ] **Today:** give Jean Pascal access to the GitHub project
 - [ ] **Today:** write the defense date in [README.md](README.md)
 - [x] **P2** Windows installer: see [how to get it](../desktop/INSTALLER.md). Still to do by hand: try it on two laptops
-- [ ] **P1** Receipt layout *(wait for Jean Pascal's J3)*
-- [ ] **P3** Print button and shop name *(wait for Charles's C1 and Willy's W1)*
+- [ ] **P1** Receipt layout *(wait for Jean Pascal's J1)*
+- [ ] **P3** Print button and shop name *(C1 is merged; wait for Willy's W1)*
 - [ ] **P4** Freeze, final test and rehearsals, with everyone
 
 Updated 26 December 2026. Read [the team plan](README.md) first.
@@ -19,15 +19,15 @@ every time.
 | Shard | Branch | Starts |
 | --- | --- | --- |
 | P2 Windows installer | `release/windows-installer` | today, **first** |
-| P1 Receipt layout | `receipts/layout` | after **Jean Pascal's J3** |
-| P3 Print button and shop name | `receipts/print` | after **Charles's C1** and **Willy's W1** |
+| P1 Receipt layout | `receipts/layout` | after **Jean Pascal's J1** |
+| P3 Print button and shop name | `receipts/print` | after **Willy's W1** |
 | P4 Freeze, test, rehearse | `main` | after everyone's Leg 3 |
 
 You also give Jean Pascal access to the repository today, merge pull requests, keep the handoffs moving and write the defense date in the team plan.
 
 ## P1 — Receipt layout
 
-- Jean Pascal's `ReceiptText` (J3) gives the lines of text. Your class in the same package,
+- Jean Pascal's `ReceiptText` (J1) gives the lines of text. Your class in the same package,
   `cm.sji.innova.desktop.receipt`, draws them as a `Printable`.
 - Two widths: 80 mm till paper and A4. Shop name, receipt number, date and time, lines, total, payment, *Merci*.
 - Use only saved values, never today's catalogue price. No buying price. A cancelled sale prints **ANNULÉE** clearly.
@@ -53,10 +53,9 @@ You also give Jean Pascal access to the repository today, merge pull requests, k
 
 - [ ] No new features. Tag the version: `git tag v1.0-defense`.
 - [ ] Install it on the demo laptop **and** a second laptop. Same version, same demo shop.
-- [ ] Jean Pascal repeats [his Windows test](JEAN_PASCAL.md) on the final version.
+- [ ] Each of the four does [the Windows test](../defense/windows-test.md) on the final version.
 - [ ] Do [the USB checklist](../desktop/USB_CHECKLIST.md) once on real Windows, with a disposable shop.
-- [ ] Prepare a demo shop: Jean Pascal's 15 products, with photos added, a week of sales, 3 customers with debts.
-- [ ] Back up the demo shop to a USB key, so you can reset between rehearsals.
+- [ ] Make [the demo shop](../defense/DEMO_SHOP.md) again. Add a few photos, and 3 customers with debts after W3.
 - [ ] Update the slides: edit `docs/defense/presentation.html`, open it in Chrome or Edge, print to PDF with background
       graphics on. Move finished work from slide 11 to slide 4 and update the test count.
 - [ ] Record a 3-minute video of the demo, in case the laptop fails.
@@ -67,7 +66,7 @@ You also give Jean Pascal access to the repository today, merge pull requests, k
 
 - The defense date, how long you have, and in which language.
 - Are AI tools allowed, and must you declare them? Ask the organisers now. Our answer is in the study guide: be open.
-- Interviews: Jean Pascal does one (J4). Can you, Charles and Willy each do one more? The jury will ask.
+- Interviews: nobody has one yet. Each of the four talks to one shop owner for 15 minutes. The jury will ask.
 
 ## You must be able to explain
 
