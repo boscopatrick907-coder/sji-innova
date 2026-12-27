@@ -259,7 +259,7 @@ class SalesPanelTest {
         SalesPanel panel = open();
         addToBasket(panel, "rice", "2");
         click(panel, "salesCheckout");
-        assertTrue(edt(() -> notice(panel)).contains("2,000"));
+        assertTrue(edt(() -> find(panel, JTextArea.class, "salesQuestion").getText()).contains("2,000"));
         assertEquals(0, saleRepository.calls.get());
         click(panel, "salesBack");
         assertEquals(1, (int) edt(() -> basket(panel).getRowCount()));
