@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.function.Function;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -33,9 +34,10 @@ import javax.swing.table.AbstractTableModel;
 /**
  * One saved sale, exactly as it was recorded, shown inside the sales history.
  *
- * <p>Read-only. Every value comes from the saved sale and its events: names, references, quantities,
- * prices and totals are never looked up in today's catalogue or calculated again, and a saved sale
- * holds no buying price. All methods must be called on the Swing event thread.
+ * <p>Every value comes from the saved sale and its events: names, references, quantities, prices and
+ * totals are never looked up in today's catalogue or calculated again, and a saved sale holds no buying
+ * price. A saved sale is never edited. The owner can cancel it, with {@link CancelSalePanel} (C1); a
+ * cashier's page has no such button. All methods must be called on the Swing event thread.
  */
 final class SaleDetailsPanel extends JPanel {
     static final int COLUMN_PRODUCT = 0;
@@ -59,6 +61,10 @@ final class SaleDetailsPanel extends JPanel {
     private final JLabel linesHeading = named(CatalogStyle.label(" ", 18, true), "receiptLinesHeading");
     private final JLabel total = named(CatalogStyle.amountLabel(), "receiptTotal");
     private final JTextArea cancelled = named(new JTextArea(1, 30), "receiptCancelled");
+    private final JTextArea answer = named(new JTextArea(1, 30), "receiptCancelAnswer");
+    private final FeedbackStrip answerStrip = CatalogStyle.feedback(answer, FeedbackStrip.Tone.SUCCESS);
+    private final JPanel body = CatalogStyle.panel(new BorderLayout(0, 10));
+    private CancelSalePanel cancelSale;         // only the owner's page has one
 
     private List<SaleItem> items = List.of();
     private SaleState shown;
@@ -76,10 +82,12 @@ final class SaleDetailsPanel extends JPanel {
         lines = named(new JTable(model), "receiptLines");
         back = named(CatalogStyle.arrowButton(t("sales.receipt.back"), false, true), "receiptBack");
         back.addActionListener(event -> onBack.run());
-        // Escape also goes back, from anywhere on this page.
+        // Escape closes an open question first; otherwise it also goes back, from anywhere on this page.
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "back");
         getActionMap().put("back", new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) { onBack.run(); }
+            @Override public void actionPerformed(ActionEvent event) {
+                if (!isBusy() && (cancelSale == null || !cancelSale.closeQuestion())) onBack.run();
+            }
         });
 
         setOpaque(false);
@@ -87,9 +95,36 @@ final class SaleDetailsPanel extends JPanel {
         add(buildBody(), BorderLayout.CENTER);
     }
 
+    /**
+     * For the owner only: adds the button that cancels a sale. {@code cancel} runs in the background;
+     * {@code onSaleChanged} runs when the saved sales should be read again.
+     */
+    void allowCancelling(Function<SaleCancellation.Request, SaleCancellation.Outcome> cancel, Runnable onSaleChanged) {
+        if (cancelSale != null) throw new IllegalStateException("Already allowed");
+        cancelSale = new CancelSalePanel(messages, cancel, this::quantityText, outcome -> {
+            if (outcome instanceof SaleCancellation.Outcome.Cancelled done) {
+                show(done.sale());
+                answerStrip.setTone(FeedbackStrip.Tone.SUCCESS);
+                answer.setText(t("sales.cancel.done", money.format(done.sale().sale().totalAmount())));
+            } else if (outcome instanceof SaleCancellation.Outcome.AlreadyCancelled earlier) {
+                show(earlier.sale());
+                answerStrip.setTone(FeedbackStrip.Tone.INFO);
+                answer.setText(t("sales.cancel.already"));
+            }
+            back.setEnabled(true);
+            back.requestFocusInWindow();
+            onSaleChanged.run();
+        }, onSaleChanged, busy -> back.setEnabled(!busy));
+        body.add(cancelSale, BorderLayout.SOUTH);
+        if (shown != null) cancelSale.show(shown);
+    }
+
     /** Shows one saved sale. Calling it again with a newer read of the same sale updates the page. */
     void show(SaleState state) {
+        boolean same = shown != null && shown.sale().id().equals(state.sale().id());
         shown = Objects.requireNonNull(state, "state");
+        if (!same) answer.setText("");
+        if (cancelSale != null) cancelSale.show(state);
         Sale sale = state.sale();
         items = sale.items();
         title.setText(t("sales.receipt.title", sale.receiptNumber()));
@@ -105,7 +140,7 @@ final class SaleDetailsPanel extends JPanel {
         model.fireTableDataChanged();
         lines.clearSelection();     // nothing to choose on a receipt; arrows still move through the lines
         // Wrapped text only knows its height once it has a width, so lay it out a second time.
-        SwingUtilities.invokeLater(cancelled::revalidate);
+        SwingUtilities.invokeLater(() -> { cancelled.revalidate(); answer.revalidate(); });
         revalidate();
         repaint();
     }
@@ -114,6 +149,12 @@ final class SaleDetailsPanel extends JPanel {
     SaleState shown() { return shown; }
 
     void focusBack() { back.requestFocusInWindow(); }
+
+    /** True while a cancellation is on its way. */
+    boolean isBusy() { return cancelSale != null && cancelSale.isBusy(); }
+
+    /** True while leaving would lose a cancellation being written or sent. */
+    boolean hasOpenWork() { return cancelSale != null && cancelSale.hasOpenWork(); }
 
     private JComponent buildHeader() {
         JPanel backRow = CatalogStyle.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -130,20 +171,32 @@ final class SaleDetailsPanel extends JPanel {
     }
 
     private JComponent buildBody() {
-        cancelled.setEditable(false);
-        cancelled.setFocusable(false);
-        cancelled.setOpaque(false);
-        cancelled.setLineWrap(true);
-        cancelled.setWrapStyleWord(true);
+        for (JTextArea words : List.of(cancelled, answer)) {
+            words.setEditable(false);
+            words.setFocusable(false);
+            words.setOpaque(false);
+            words.setLineWrap(true);
+            words.setWrapStyleWord(true);
+        }
 
         JPanel facts = CatalogStyle.panel(new GridLayout(1, 3, 16, 0));
         facts.add(fact("sales.receipt.date", date));
         facts.add(fact("sales.receipt.payment", payment));
         facts.add(fact("sales.receipt.status", status));
 
-        JPanel itemsArea = CatalogStyle.panel(new BorderLayout(0, 8));
+        JComponent list = buildLines();
+        // In the smallest window an open question can leave no room for a single line: then the list is hidden
+        // instead of showing a header with nothing under it. The question names what goes back into stock.
+        JPanel itemsArea = new JPanel(new BorderLayout(0, 8)) {
+            @Override public void doLayout() {
+                int left = getHeight() - linesHeading.getPreferredSize().height - 8 - lines.getTableHeader().getPreferredSize().height;
+                list.setVisible(left >= lines.getRowHeight());
+                super.doLayout();
+            }
+        };
+        itemsArea.setOpaque(false);
         itemsArea.add(linesHeading, BorderLayout.NORTH);
-        itemsArea.add(buildLines(), BorderLayout.CENTER);
+        itemsArea.add(list, BorderLayout.CENTER);
 
         JLabel totalCaption = CatalogStyle.label(t("sales.receipt.total"), 16, false);
         totalCaption.setForeground(CatalogStyle.MUTED);
@@ -158,8 +211,10 @@ final class SaleDetailsPanel extends JPanel {
         card.add(itemsArea, BorderLayout.CENTER);
         card.add(totalRow, BorderLayout.SOUTH);
 
-        JPanel body = CatalogStyle.panel(new BorderLayout(0, 10));
-        body.add(CatalogStyle.feedback(cancelled, FeedbackStrip.Tone.WARNING), BorderLayout.NORTH);
+        JPanel notices = CatalogStyle.panel(new BorderLayout(0, 8));
+        notices.add(answerStrip, BorderLayout.NORTH);
+        notices.add(CatalogStyle.feedback(cancelled, FeedbackStrip.Tone.WARNING), BorderLayout.CENTER);
+        body.add(notices, BorderLayout.NORTH);
         body.add(card, BorderLayout.CENTER);
         return body;
     }

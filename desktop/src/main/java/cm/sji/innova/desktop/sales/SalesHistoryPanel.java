@@ -53,8 +53,9 @@ import javax.swing.table.AbstractTableModel;
 /**
  * The saved sales of this shop, shown inside Ventes, and the details of one of them.
  *
- * <p>This page only reads: nothing here can change a sale, the stock or the unfinished sale file. It
- * reads in the background, and only the newest read may update the page. A failed read says so, so it
+ * <p>The list only reads. The owner can also cancel a sale from its receipt (C1), which puts its items back in
+ * stock; nothing here edits a sale or touches the unfinished sale file. The list is read in the background,
+ * and only the newest read may update the page. A failed read says so, so it
  * can never be mistaken for a shop with no sales. Opening a receipt swaps the list for
  * {@link SaleDetailsPanel}; the list keeps its filters and selection while it is hidden. All methods
  * must be called on the Swing event thread.
@@ -162,8 +163,19 @@ final class SalesHistoryPanel extends JPanel {
         }.execute();
     }
 
-    /** For tests: true while a read is still running. */
-    boolean isBusy() { return activeWorkers > 0; }
+    /**
+     * Lets the signed-in owner cancel a sale from its receipt. {@code onSaleChanged} runs once a sale was
+     * cancelled; it must also read this list again.
+     */
+    void allowCancelling(UUID deviceId, UUID ownerId, Runnable onSaleChanged) {
+        details.allowCancelling(new SaleCancellation(sales, shopId, deviceId, ownerId)::send, onSaleChanged);
+    }
+
+    /** True while leaving would lose a cancellation being written or sent. */
+    boolean hasOpenWork() { return details.hasOpenWork(); }
+
+    /** For tests: true while a read or a cancellation is still running. */
+    boolean isBusy() { return activeWorkers > 0 || details.isBusy(); }
 
     /** Reminds the cashier that browsing here does not settle a sale left unfinished at the till. */
     void setPendingNotice(boolean unfinishedSaleWaiting) {
