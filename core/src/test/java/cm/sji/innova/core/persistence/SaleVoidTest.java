@@ -252,7 +252,7 @@ class SaleVoidTest {
     }
 
     @Test
-    void rejectsWrongShopNonexistentSaleBlankReasonNullsAndUnsupportedPaymentType() throws Exception {
+    void rejectsWrongShopNonexistentSaleBlankReasonNullsAndVoidsMobileMoney() throws Exception {
         stock.receive(UUID.randomUUID(), shop, shirt.id(), device, 10_000L, "Delivery");
         UUID saleId = UUID.randomUUID();
         sales.makeCashSale(saleId, shop, device, "REC-013", List.of(new SaleItemRequest(shirt.id(), 1_000L)));
@@ -287,29 +287,17 @@ class SaleVoidTest {
         assertThrows(IllegalArgumentException.class, () -> sales.listAuditRecords(otherShop, saleId));
         assertTrue(sales.getSaleState(otherShop, saleId).isEmpty());
 
-        // Unsupported payment type (e.g. MOMO or CREDIT inserted in sales table)
+        // Mobile Money is recorded locally. Voiding does not contact the operator for a reversal.
         UUID momoSaleId = UUID.randomUUID();
-        UUID momoItemId = UUID.randomUUID();
-        try (var connection = database.open(); var stmt = connection.createStatement()) {
-            stmt.execute("""
-                    INSERT INTO sales (id, shop_id, receipt_number, device_id, payment_method, total_amount, created_at)
-                    VALUES ('%s', '%s', 'MOMO-001', '%s', 'momo', 3000, '2026-11-02T10:00:00Z')
-                    """.formatted(momoSaleId, shop, device));
-            stmt.execute("""
-                    INSERT INTO sale_items (id, sale_id, product_id, product_reference, product_name, unit, quantity_milli, unit_price, subtotal)
-                    VALUES ('%s', '%s', '%s', '%s', 'Polo T-shirt', 'piece', 1000, 3000, 3000)
-                    """.formatted(momoItemId, momoSaleId, shirt.id(), shirt.reference()));
-            stmt.execute("""
-                    INSERT INTO sale_events (id, sale_id, shop_id, device_id, type, performed_by, reason, created_at)
-                    VALUES ('%s', '%s', '%s', '%s', 'created', NULL, 'Sale MOMO-001', '2026-11-02T10:00:00Z')
-                    """.formatted(SaleEvent.createdEventId(momoSaleId), momoSaleId, shop, device));
-        }
-        assertThrows(IllegalArgumentException.class, () ->
-                sales.voidCashSale(UUID.randomUUID(), shop, momoSaleId, device, cashier, "Cannot void MoMo here"));
+        sales.makeSale(momoSaleId, shop, device, "MOMO-001",
+                List.of(new SaleItemRequest(shirt.id(), 1_000L)), new Payment.Momo("OM-001"));
+        assertEquals(SaleStatus.PAID, sales.getSaleState(shop, momoSaleId).orElseThrow().status());
+        sales.voidSale(UUID.randomUUID(), shop, momoSaleId, device, cashier, "Duplicate Mobile Money sale");
 
-        // Original cash sale is still PAID and stock is unchanged at 9_000
+        // The Mobile Money sale is voided locally and its stock is restored.
         assertEquals(9_000L, stock.current(shop, shirt.id()).quantityMilli());
         assertEquals(SaleStatus.PAID, sales.getSaleState(shop, saleId).orElseThrow().status());
+        assertEquals(SaleStatus.VOIDED, sales.getSaleState(shop, momoSaleId).orElseThrow().status());
     }
 
     @Test

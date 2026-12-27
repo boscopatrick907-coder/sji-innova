@@ -2,6 +2,7 @@ package cm.sji.innova.core.persistence;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import cm.sji.innova.core.customer.*;
 import cm.sji.innova.core.product.*;
 import cm.sji.innova.core.sale.*;
 import cm.sji.innova.core.staff.*;
@@ -138,11 +139,45 @@ class StaffTest {
         assertEquals(10_000, stock.current(shop, soap.id()).quantityMilli());
     }
 
+    @Test void aCashierCanAddCustomersSellOnCreditAndRecordRepaymentsButCannotEditCustomers() throws Exception {
+        Product soap = new ProductService(new SqliteProductRepository(database)).create(shop, "Credit soap", 500);
+        var cashiers = new CustomerService(StaffPermissions.customers(new SqliteCustomerRepository(database), cashier));
+        var owners = new CustomerService(StaffPermissions.customers(new SqliteCustomerRepository(database), owner));
+        Customer customer = cashiers.create(shop, "Nadia", null);
+        assertThrows(PermissionDeniedException.class, () -> cashiers.edit(customer, "Edited by cashier", null));
+        assertEquals("Nadia", customersAll().find(shop, customer.id()).orElseThrow().name());
+
+        new StockService(new SqliteStockRepository(database, cashier.id()))
+                .receive(UUID.randomUUID(), shop, soap.id(), device, 3_000, "Delivery");
+        var sales = new SaleService(StaffPermissions.sales(new SqliteSaleRepository(database, cashier.id()), cashier),
+                new SqliteProductRepository(database));
+        sales.makeSale(UUID.randomUUID(), shop, device, "CREDIT-R-1",
+                List.of(new SaleItemRequest(soap.id(), 2_000, null)), new Payment.Credit(customer.id()));
+        assertEquals(1_000, cashiers.balance(shop, customer.id()));
+
+        UUID operationId = UUID.randomUUID();
+        cashiers.recordRepayment(operationId, shop, customer.id(), 200,
+                PaymentMethod.CASH, null, device, cashier.id());
+        assertEquals(800, cashiers.balance(shop, customer.id()));
+        assertThrows(IllegalArgumentException.class, () -> cashiers.recordRepayment(UUID.randomUUID(), shop,
+                customer.id(), 100, PaymentMethod.CASH, null, device, owner.id()));
+        assertThrows(IllegalArgumentException.class, () -> cashiers.balance(UUID.randomUUID(), customer.id()));
+
+        Customer edited = owners.edit(customer, "Nadia M.", "670000000");
+        assertEquals("Nadia M.", edited.name());
+        assertEquals(2, edited.version());
+    }
+
+    private CustomerRepository customersAll() { return new SqliteCustomerRepository(database); }
+
     @Test void aShopFromBeforeLoginsKeepsItsRecords() throws Exception {
         var stock = new StockService(new SqliteStockRepository(database));
         var soap = new ProductService(new SqliteProductRepository(database)).create(shop, "Savon", 500);
         stock.receive(UUID.randomUUID(), shop, soap.id(), device, 3_000, "Delivery");
         try (var connection = database.open(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE debt_payments");
+            statement.execute("DROP TABLE sale_payments");
+            statement.execute("DROP TABLE customers");
             statement.execute("DROP TABLE staff");
             statement.execute("ALTER TABLE stock_movements DROP COLUMN performed_by");
             statement.execute("PRAGMA user_version = 10");

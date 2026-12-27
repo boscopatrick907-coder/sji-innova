@@ -2,7 +2,9 @@ package cm.sji.innova.desktop.sales;
 
 import cm.sji.innova.core.sale.CashSaleRequest;
 import cm.sji.innova.core.sale.Sale;
+import cm.sji.innova.core.sale.Payment;
 import cm.sji.innova.core.sale.SaleAuditRecord;
+import cm.sji.innova.core.sale.SaleCheckoutRequest;
 import cm.sji.innova.core.sale.SaleRepository;
 import cm.sji.innova.core.sale.SaleResult;
 import cm.sji.innova.core.sale.SaleState;
@@ -64,6 +66,34 @@ final class FlakySaleRepository implements SaleRepository {
             throw new SQLException("Simulated failure after saving");
         }
         return result;
+    }
+
+    @Override public SaleResult recordSale(Sale sale, SaleCheckoutRequest request) throws SQLException {
+        calls.incrementAndGet();
+        lastSaleId = sale.id();
+        if (failBeforeSaving) {
+            failBeforeSaving = false;
+            throw new SQLException("Simulated failure before saving");
+        }
+        SaleResult result = real.recordSale(sale, request);
+        Callable<?> hook = afterSaving;
+        if (hook != null) {
+            afterSaving = null;
+            try {
+                hook.call();
+            } catch (Exception failure) {
+                throw new SQLException("The test's after-saving step failed", failure);
+            }
+        }
+        if (failAfterSaving) {
+            failAfterSaving = false;
+            throw new SQLException("Simulated failure after saving");
+        }
+        return result;
+    }
+
+    @Override public Optional<Payment> findPayment(UUID shopId, UUID saleId) throws SQLException {
+        return real.findPayment(shopId, saleId);
     }
 
     @Override public Optional<Sale> findById(UUID shopId, UUID saleId) throws SQLException {

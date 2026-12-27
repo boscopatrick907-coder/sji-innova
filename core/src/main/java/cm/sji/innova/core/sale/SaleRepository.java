@@ -14,6 +14,23 @@ public interface SaleRepository {
         return recordSale(sale);
     }
 
+    /** Saves the sale, its stock changes, and its payment details as one operation. */
+    default SaleResult recordSale(Sale sale, SaleCheckoutRequest request) throws SQLException {
+        request.requireMatches(sale, request.payment());
+        if (!(request.payment() instanceof Payment.Cash cash)) {
+            throw new UnsupportedOperationException("This repository does not support non-cash payments");
+        }
+        return recordSale(sale, request.cashRequest());
+    }
+
+    /** Payment details are read separately so retries can be compared before consulting current product prices. */
+    default Optional<Payment> findPayment(UUID shopId, UUID saleId) throws SQLException {
+        return findById(shopId, saleId).map(sale -> {
+            if (sale.paymentMethod() == PaymentMethod.CASH) return new Payment.Cash();
+            throw new UnsupportedOperationException("Payment detail queries are not supported by this repository");
+        });
+    }
+
     Optional<Sale> findById(UUID shopId, UUID saleId) throws SQLException;
     List<Sale> listByShop(UUID shopId) throws SQLException;
 
