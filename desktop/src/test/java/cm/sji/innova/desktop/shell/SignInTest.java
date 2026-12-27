@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import cm.sji.innova.core.persistence.*;
 import cm.sji.innova.core.sale.SaleItemRequest;
 import cm.sji.innova.core.staff.*;
+import cm.sji.innova.desktop.BackgroundWork;
 import cm.sji.innova.desktop.catalog.CatalogStyle;
 import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.Component;
@@ -15,12 +16,15 @@ import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import javax.swing.*;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The real window from opening the shop to signing in, on a real database, without a screen. */
 class SignInTest {
     @TempDir Path directory;
+
+    @AfterEach void letTheWindowFinish() throws Exception { BackgroundWork.finish(); }
     private LocalAppData location;
     private ShellPanel shell;
 

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.core.persistence.SqliteProductImportRepository;
+import cm.sji.innova.desktop.BackgroundWork;
 import cm.sji.innova.desktop.backup.BackupService;
 import cm.sji.innova.desktop.backup.BackupSettings;
 import cm.sji.innova.desktop.backup.RestorePreparation;
@@ -30,6 +31,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SettingsRouteTest {
     @TempDir Path directory;
+
+    @AfterEach void letTheWindowFinish() throws Exception { BackgroundWork.finish(); }
 
     @Test
     void theSettingsEntryOpensTheScreenOnTheShopsOwnBackupAndRestoreServices() throws Exception {
