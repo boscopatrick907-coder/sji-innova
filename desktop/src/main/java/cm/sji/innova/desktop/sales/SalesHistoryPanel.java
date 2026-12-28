@@ -1,5 +1,9 @@
 package cm.sji.innova.desktop.sales;
 
+import cm.sji.innova.core.customer.Customer;
+import cm.sji.innova.core.customer.CustomerService;
+import cm.sji.innova.core.sale.Payment;
+import cm.sji.innova.core.sale.PaymentMethod;
 import cm.sji.innova.core.sale.Sale;
 import cm.sji.innova.core.sale.SaleService;
 import cm.sji.innova.core.sale.SaleState;
@@ -69,7 +73,8 @@ final class SalesHistoryPanel extends JPanel {
     static final int COLUMN_RECEIPT = 0;
     static final int COLUMN_DATE = 1;
     static final int COLUMN_TOTAL = 2;
-    static final int COLUMN_STATUS = 3;
+    static final int COLUMN_PAYMENT = 3;
+    static final int COLUMN_STATUS = 4;
 
     private static final Logger LOG = Logger.getLogger(SalesHistoryPanel.class.getName());
     private static final String LIST_CARD = "list";
@@ -118,6 +123,7 @@ final class SalesHistoryPanel extends JPanel {
 
     private final NoticeBar noticeBar = new NoticeBar("historyCancellation");
     private SaleCancellation cancellation;          // only the owner's page has one
+    private CustomerService customers;              // names the customer of a credit sale
     private Runnable onSaleChanged = () -> { };
     private Runnable onNotice = () -> { };
     private BooleanSupplier bringToFront = () -> true;
@@ -191,6 +197,9 @@ final class SalesHistoryPanel extends JPanel {
         details.allowCancelling(cancellation, () -> looks++, this::cancellationAnswered);
     }
 
+    /** Lets the receipt of a credit sale name its customer. */
+    void nameCustomers(CustomerService customers) { this.customers = Objects.requireNonNull(customers, "customers"); }
+
     /** What to say about a cancellation left unfinished, or null. The till shows it too. */
     NoticeBar.Notice notice() { return notice; }
 
@@ -230,7 +239,7 @@ final class SalesHistoryPanel extends JPanel {
                 details.showWaiting(null);
                 Sale sale = finished.sale().sale();
                 setNotice(finished.byThisRequest()
-                        ? receiptNotice(FeedbackStrip.Tone.SUCCESS, t("sales.cancel.notice.finished",
+                        ? receiptNotice(FeedbackStrip.Tone.SUCCESS, t(CancelSalePanel.forPayment("sales.cancel.notice.finished", sale),
                                 sale.receiptNumber(), money.format(sale.totalAmount())), finished.sale())
                         : receiptNotice(FeedbackStrip.Tone.INFO, t("sales.cancel.notice.already", sale.receiptNumber()), finished.sale()), true);
             }
@@ -334,9 +343,38 @@ final class SalesHistoryPanel extends JPanel {
     private void openReceipt(SaleState state) {
         selectedSale = state.sale().id();
         details.show(state);
+        readPayment(state.sale());
         showingDetails = true;
         pages.show(this, DETAILS_PAGE);
         details.focusBack();
+    }
+
+    /** Reads who bought on credit, or the Mobile Money reference, in the background. Cash has nothing more to say. */
+    private void readPayment(Sale sale) {
+        if (sale.paymentMethod() == PaymentMethod.CASH) return;
+        CustomerService names = customers;
+        activeWorkers++;
+        new SwingWorker<String, Void>() {
+            @Override protected String doInBackground() throws Exception {
+                return switch (sales.getPayment(shopId, sale.id()).orElse(null)) {
+                    case Payment.Momo momo -> t("sales.receipt.payment.reference", momo.reference());
+                    case Payment.Credit credit when names != null -> names.find(shopId, credit.customerId()).map(Customer::name).orElse("");
+                    case null, default -> "";                       // an old sale never recorded it
+                };
+            }
+
+            @Override protected void done() {
+                activeWorkers--;
+                try {
+                    details.showPaymentDetail(sale.id(), get());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException failure) {
+                    LOG.log(Level.WARNING, "Could not read how a sale was paid", failure);
+                    details.showPaymentDetail(sale.id(), t("sales.receipt.payment.unreadable"));
+                }
+            }
+        }.execute();
     }
 
     /** Back to the list exactly as it was left: same filters, same selected sale. */
@@ -509,7 +547,7 @@ final class SalesHistoryPanel extends JPanel {
         CatalogStyle.searchField(search, t("sales.history.search"));
         search.getAccessibleContext().setAccessibleName(t("sales.history.search"));
         search.setPreferredSize(new Dimension(200, 40));
-        status.setPreferredSize(new Dimension(120, 40));
+        status.setPreferredSize(new Dimension(Math.max(120, status.getPreferredSize().width), 40));     // "Non annulées" fits
         dateBox(from, "sales.history.from");
         dateBox(to, "sales.history.to");
 
@@ -559,9 +597,10 @@ final class SalesHistoryPanel extends JPanel {
         JComponent list = CatalogStyle.tableScroll(table);
         CatalogStyle.alignColumns(table, COLUMN_TOTAL);
         table.getColumnModel().getColumn(COLUMN_RECEIPT).setPreferredWidth(240);
-        table.getColumnModel().getColumn(COLUMN_DATE).setPreferredWidth(160);
-        table.getColumnModel().getColumn(COLUMN_TOTAL).setPreferredWidth(120);
-        table.getColumnModel().getColumn(COLUMN_STATUS).setPreferredWidth(110);
+        table.getColumnModel().getColumn(COLUMN_DATE).setPreferredWidth(145);
+        table.getColumnModel().getColumn(COLUMN_TOTAL).setPreferredWidth(110);
+        table.getColumnModel().getColumn(COLUMN_PAYMENT).setPreferredWidth(115);
+        table.getColumnModel().getColumn(COLUMN_STATUS).setPreferredWidth(100);
         // The word comes from the table; the colour only supports it.
         table.getColumnModel().getColumn(COLUMN_STATUS).setCellRenderer((owner, value, selected, focus, row, column) ->
                 CatalogStyle.badgeCell(owner, String.valueOf(value),
@@ -653,7 +692,7 @@ final class SalesHistoryPanel extends JPanel {
     /** Read-only: saved values as they were recorded, never recalculated. */
     private final class HistoryModel extends AbstractTableModel {
         private final String[] columns = {t("sales.history.column.receipt"), t("sales.history.column.date"),
-            t("sales.history.column.total"), t("sales.history.column.status")};
+            t("sales.history.column.total"), t("sales.receipt.payment"), t("sales.history.column.status")};
 
         @Override public int getRowCount() { return visible.size(); }
         @Override public int getColumnCount() { return columns.length; }
@@ -666,7 +705,8 @@ final class SalesHistoryPanel extends JPanel {
                 case COLUMN_RECEIPT -> sale.receiptNumber();
                 case COLUMN_DATE -> CatalogStyle.localDateTime(sale.createdAt(), dateLocale);
                 case COLUMN_TOTAL -> money.format(sale.totalAmount());
-                default -> t(state.voided() ? "sales.history.voided" : "sales.history.paid");
+                case COLUMN_PAYMENT -> t("sales.receipt.payment." + sale.paymentMethod().code());
+                default -> t(SaleDetailsPanel.statusKey(state));
             };
         }
     }

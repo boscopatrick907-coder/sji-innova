@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import cm.sji.innova.core.sale.Payment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -34,6 +35,35 @@ class PendingCheckoutStoreTest {
         store().save(sale);
         assertEquals(Optional.of(sale), store().load());        // a new store object, like a restart
         assertFalse(Files.exists(directory.resolve("pending-checkout.txt.tmp")));
+    }
+
+    /** C3: the payment is part of the sale. A cash file stays as it always was, and every other one names its payment. */
+    @Test
+    void eachPaymentComesBackAndOnlyCashKeepsTheOldFormat() throws Exception {
+        UUID customer = UUID.randomUUID();
+        for (Payment payment : List.of(new Payment.Cash(), new Payment.Momo("Réf « 12 = 3 » \\ #4"), new Payment.Credit(customer))) {
+            PendingCheckout cash = sale();
+            PendingCheckout sale = new PendingCheckout(cash.saleId(), cash.shopId(), cash.deviceId(), cash.receiptNumber(), cash.lines(), payment);
+            store().save(sale);
+            assertEquals(Optional.of(sale), store().load());
+            String text = Files.readString(store().file());
+            assertEquals(payment instanceof Payment.Cash, text.contains("format=1"), "An older Cella must not read another payment as cash");
+            assertEquals(payment instanceof Payment.Cash, !text.contains("payment="));
+            store().clear();
+        }
+    }
+
+    @Test
+    void aFileWithoutAClearPaymentIsNeverSentAsCash() throws Exception {
+        PendingCheckout cash = sale();
+        store().save(new PendingCheckout(cash.saleId(), cash.shopId(), cash.deviceId(), cash.receiptNumber(), cash.lines(), new Payment.Momo("MP-1")));
+        String good = Files.readString(store().file());
+        for (String damaged : List.of(good.replaceAll("payment=.*", ""), good.replace("payment=momo", "payment=cheque"), good.replace("payment=momo", "payment=credit"),
+                good.replaceAll("momoReference=.*", ""), good.replace("momoReference=MP-1", "momoReference= "), good.replace("format=2", "format=3"))) {
+            Files.writeString(store().file(), damaged);
+            assertThrows(java.io.IOException.class, () -> store().load(), damaged.lines().filter(line -> line.startsWith("payment") || line.startsWith("momo") || line.startsWith("format")).toList().toString());
+            assertEquals(damaged, Files.readString(store().file()));
+        }
     }
 
     @Test

@@ -1,9 +1,11 @@
 package cm.sji.innova.desktop.sales;
 
+import cm.sji.innova.core.customer.CustomerService;
 import cm.sji.innova.core.product.Product;
 import cm.sji.innova.core.product.ProductFamily;
 import cm.sji.innova.core.product.ProductFamilyService;
 import cm.sji.innova.core.product.ProductService;
+import cm.sji.innova.core.sale.Payment;
 import cm.sji.innova.core.sale.Sale;
 import cm.sji.innova.core.sale.SaleService;
 import cm.sji.innova.core.stock.StockLevel;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -74,7 +77,7 @@ import javax.swing.text.JTextComponent;
  * <ul>
  *   <li>CHECKING: looking for a sale left unfinished by an earlier run; everything is locked,</li>
  *   <li>EDITING: the basket can be changed,</li>
- *   <li>CONFIRMING: {@link PaymentPanel} asks if the cash was received, in the place of the products,</li>
+ *   <li>CONFIRMING: {@link PaymentPanel} asks how the customer pays, in the place of the products,</li>
  *   <li>SENDING: a background step is running; everything is locked, so a double-click does nothing,</li>
  *   <li>UNCERTAIN: no certain answer; the basket is locked until the sale is retried or cancelled,</li>
  *   <li>DAMAGED: the saved file cannot be read; no new sale until it is set aside.</li>
@@ -192,7 +195,7 @@ public final class SalesPanel extends JPanel {
         checkoutButton = named(CatalogStyle.button(t("sales.checkout"), true), "salesCheckout");
         confirmButton = named(CatalogStyle.button(t("sales.confirm.yes"), true), "salesConfirm");
         backButton = named(CatalogStyle.arrowButton(t("sales.confirm.back"), false, true), "salesBack");
-        payment = new PaymentPanel(t("sales.confirm.title"), backButton, confirmButton);
+        payment = new PaymentPanel(messages, shopId, backButton, confirmButton);
         retryButton = named(CatalogStyle.button(t("sales.retry"), true), "salesRetry");
         discardButton = named(CatalogStyle.button(t("sales.discard"), false), "salesDiscard");
         setAsideButton = named(CatalogStyle.button(t("sales.setAside"), false), "salesSetAside");
@@ -283,8 +286,17 @@ public final class SalesPanel extends JPanel {
                 () -> { if (!showingHistory) openHistory(); return showingHistory; });
     }
 
+    /**
+     * Adds credit to the ways of paying, for the owner and for cashiers. The receipts of credit sales then name
+     * their customer.
+     */
+    public void offerCredit(CustomerService customers) {
+        payment.offerCredit(customers);
+        history.nameCustomers(customers);
+    }
+
     /** For tests: true while a background step is still running. */
-    boolean isBusy() { return activeWorkers > 0 || history.isBusy(); }
+    boolean isBusy() { return activeWorkers > 0 || history.isBusy() || payment.isBusy(); }
 
     private Snapshot loadSnapshot() throws SQLException {
         List<Product> allProducts = products.list(shopId);
@@ -334,7 +346,8 @@ public final class SalesPanel extends JPanel {
                 draft = unfinished.pending();
                 basket.replaceWith(draft.lines());
                 state = PageState.UNCERTAIN;
-                showNotice(t("sales.recovered.unfinished", draft.receiptNumber(), money.format(draft.total())), true);
+                showNotice(t("sales.recovered.unfinished", draft.receiptNumber(), money.format(draft.total()),
+                        t("sales.receipt.payment." + draft.payment().method().code())), true);
             }
             case Recovery.Damaged damaged -> {
                 LOG.log(Level.WARNING, damaged.cause(), () -> "Unfinished sale file unusable: " + damaged.file());
@@ -388,9 +401,9 @@ public final class SalesPanel extends JPanel {
         state = PageState.CONFIRMING;
         paying = true;
         showNotice(" ", false);
-        payment.ask(t("sales.confirm.question", money.format(basket.total())));
+        payment.ask(basket.total());
         applyState();
-        confirmButton.requestFocusInWindow();
+        confirmButton.requestFocusInWindow();       // cash needs no other click
     }
 
     private void backToBasket() {
@@ -403,10 +416,12 @@ public final class SalesPanel extends JPanel {
 
     private void confirmSale() {
         if (state != PageState.CONFIRMING) return;
+        Optional<Payment> chosen = payment.chosen();
+        if (chosen.isEmpty()) return;               // the page says what is missing
         // The same basket keeps the same sale ID, so "one logical checkout" stays one ID even after a
-        // refusal. A changed basket is a new checkout, which is safe: the old ID was never saved.
-        if (draft == null || !draft.lines().equals(basket.lines())) {
-            draft = PendingCheckout.start(shopId, deviceId, basket.lines(), LocalDate.now());
+        // refusal. A changed basket or payment is a new checkout, which is safe: the old ID was never saved.
+        if (draft == null || !draft.lines().equals(basket.lines()) || !draft.payment().equals(chosen.get())) {
+            draft = PendingCheckout.start(shopId, deviceId, basket.lines(), chosen.get(), LocalDate.now());
         }
         runSaleStep(checkout::submit);
     }
@@ -455,7 +470,11 @@ public final class SalesPanel extends JPanel {
                 basket.clear();
                 draft = null;
                 state = PageState.EDITING;
-                showSale("sales.success", saved.sale());
+                showSale(switch (saved.sale().paymentMethod()) {
+                    case CASH -> "sales.success";
+                    case MOMO -> "sales.success.momo";
+                    case CREDIT -> "sales.success.credit";
+                }, saved.sale());
                 refreshBasketView();
                 reload();
                 search.requestFocusInWindow();
@@ -541,6 +560,7 @@ public final class SalesPanel extends JPanel {
         basketTable.setEnabled(editing);
         if (state != PageState.CONFIRMING && state != PageState.SENDING) paying = false;
         showPayment(paying);
+        payment.setLocked(state != PageState.CONFIRMING);
         // While the basket is locked its tools can do nothing, and its lines need the room.
         boolean tools = editing && !basket.isEmpty();
         removeButton.setEnabled(tools);removeButton.setVisible(tools);
@@ -605,7 +625,8 @@ public final class SalesPanel extends JPanel {
         return Arrays.stream(fold(query).strip().split("\\s+")).allMatch(text::contains);
     }
 
-    private static String fold(String text) {
+    /** Without accents and capitals, to compare what people type. */
+    static String fold(String text) {
         return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
     }
 

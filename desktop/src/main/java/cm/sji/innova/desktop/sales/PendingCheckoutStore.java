@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.sales;
 
+import cm.sji.innova.core.sale.Payment;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -26,8 +27,11 @@ import java.util.UUID;
  * methods off the Swing event thread.
  */
 public final class PendingCheckoutStore {
-    private static final String FORMAT = "1";
-    private static final String COMMENT = "Cella: a cash sale waiting for confirmation. Do not edit.";
+    /** Format 1 is a cash sale: older versions of Cella read it too. */
+    private static final String CASH_FORMAT = "1";
+    /** Format 2 names its payment. An older Cella refuses it, instead of sending the sale as cash. */
+    private static final String PAYMENT_FORMAT = "2";
+    private static final String COMMENT = "Cella: a sale waiting for confirmation. Do not edit.";
 
     private final Path file;
 
@@ -118,7 +122,19 @@ public final class PendingCheckoutStore {
 
     private static Properties toProperties(PendingCheckout pending) {
         Properties saved = new Properties();
-        saved.setProperty("format", FORMAT);
+        switch (pending.payment()) {
+            case Payment.Cash cash -> saved.setProperty("format", CASH_FORMAT);
+            case Payment.Momo momo -> {
+                saved.setProperty("format", PAYMENT_FORMAT);
+                saved.setProperty("payment", momo.method().code());
+                saved.setProperty("momoReference", momo.reference());
+            }
+            case Payment.Credit credit -> {
+                saved.setProperty("format", PAYMENT_FORMAT);
+                saved.setProperty("payment", credit.method().code());
+                saved.setProperty("customerId", credit.customerId().toString());
+            }
+        }
         saved.setProperty("saleId", pending.saleId().toString());
         saved.setProperty("shopId", pending.shopId().toString());
         saved.setProperty("deviceId", pending.deviceId().toString());
@@ -138,7 +154,7 @@ public final class PendingCheckoutStore {
     }
 
     private static PendingCheckout fromProperties(Properties saved) throws IOException {
-        if (!FORMAT.equals(saved.getProperty("format"))) throw new IOException("Unknown or missing format");
+        Payment payment = paymentIn(saved);
         int lineCount = Integer.parseInt(required(saved, "lineCount"));
         if(lineCount<1||lineCount>10000)throw new IOException("Invalid checkout line count");
         List<BasketLine> lines = new ArrayList<>();
@@ -157,7 +173,19 @@ public final class PendingCheckoutStore {
                 UUID.fromString(required(saved, "shopId")),
                 UUID.fromString(required(saved, "deviceId")),
                 required(saved, "receiptNumber"),
-                lines);
+                lines, payment);
+    }
+
+    /** Never guessed: a file without a clear payment is damaged, because sending it as cash would be wrong. */
+    private static Payment paymentIn(Properties saved) throws IOException {
+        String format = saved.getProperty("format");
+        if (CASH_FORMAT.equals(format)) return new Payment.Cash();
+        if (!PAYMENT_FORMAT.equals(format)) throw new IOException("Unknown or missing format");
+        return switch (required(saved, "payment")) {
+            case "momo" -> new Payment.Momo(required(saved, "momoReference"));
+            case "credit" -> new Payment.Credit(UUID.fromString(required(saved, "customerId")));
+            default -> throw new IOException("Unknown payment");
+        };
     }
 
     private static String required(Properties saved, String key) throws IOException {
