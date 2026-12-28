@@ -84,6 +84,11 @@ public final class SaleService {
         return saleRepository.findById(Objects.requireNonNull(shopId, "shopId"), Objects.requireNonNull(saleId, "saleId"));
     }
 
+    /** How a saved sale was paid. Empty for an unknown sale, or an old one whose details were never recorded. */
+    public Optional<Payment> getPayment(UUID shopId, UUID saleId) throws SQLException {
+        return saleRepository.findPayment(Objects.requireNonNull(shopId, "shopId"), Objects.requireNonNull(saleId, "saleId"));
+    }
+
     public List<Sale> listSales(UUID shopId) throws SQLException {
         return saleRepository.listByShop(Objects.requireNonNull(shopId, "shopId"));
     }
