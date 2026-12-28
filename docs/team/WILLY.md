@@ -4,8 +4,8 @@
 
 Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details are below.
 
-- [ ] **W1** Customer credit in the core — start now, **urgent: Charles is waiting**
-- [ ] **W2** Customers page
+- [x] **W1** Customer credit in the core
+- [x] **W2** Customers page
 - [ ] **W3** Repayments
 - [ ] **W4** Dashboard totals *(wait for Charles's C3)*
 - [ ] **P4** Final test and rehearsals, with everyone
