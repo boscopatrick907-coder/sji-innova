@@ -139,8 +139,8 @@ public final class Checkout {
 
     private Outcome send(PendingCheckout pending) {
         try {
-            SaleResult result = sales.makeCashSale(pending.saleId(), pending.shopId(), pending.deviceId(),
-                    pending.receiptNumber(), pending.requests());
+            SaleResult result = sales.makeSale(pending.saleId(), pending.shopId(), pending.deviceId(),
+                    pending.receiptNumber(), pending.requests(), pending.payment());
             forgetPending(pending.saleId());
             return new Outcome.Saved(result.sale());
         } catch (IllegalStateException notEnoughStock) {
