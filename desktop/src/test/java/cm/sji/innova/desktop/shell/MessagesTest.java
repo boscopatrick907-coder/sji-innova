@@ -22,4 +22,18 @@ class MessagesTest {
         Messages messages = Messages.load(Locale.ENGLISH);
         assertEquals(true, messages.get("shell.error.dataFolder", "C:\\data").contains("C:\\data"));
     }
+
+    @Test
+    void customerScreenHasEnglishAndFrenchLabels() {
+        Messages english = Messages.load(Locale.ENGLISH);
+        Messages french = Messages.load(Locale.FRENCH);
+        assertEquals("Customers", english.get("shell.nav.customers"));
+        assertEquals("Clients", french.get("shell.nav.customers"));
+        for (String key : new String[] {"customers.title", "customers.totalOwed", "customers.add",
+                "customers.edit", "customers.search", "customers.history.title",
+                "customers.history.cancelled"}) {
+            org.junit.jupiter.api.Assertions.assertFalse(english.get(key).isBlank(), key + " (English)");
+            org.junit.jupiter.api.Assertions.assertFalse(french.get(key).isBlank(), key + " (French)");
+        }
+    }
 }
