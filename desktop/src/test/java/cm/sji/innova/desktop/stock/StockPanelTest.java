@@ -100,6 +100,24 @@ class StockPanelTest {
         onEdt(() -> panel.receiveButton().doClick());
     }
 
+    private void waitForHistoryRow(StockPanel panel, String expectedReason) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            AtomicReference<Boolean> visible = new AtomicReference<>(false);
+            onEdt(() -> {
+                for (int row = 0; row < panel.historyTable().getRowCount(); row++) {
+                    if (expectedReason.equals(panel.historyTable().getValueAt(row, 3))) {
+                        visible.set(true);
+                        break;
+                    }
+                }
+            });
+            if (visible.get()) return;
+            Thread.sleep(10);
+        }
+        fail("Movement history did not show " + expectedReason);
+    }
+
     private void waitFor(CountDownLatch latch, String message)
             throws InterruptedException {
         assertTrue(latch.await(5, TimeUnit.SECONDS), message);
@@ -420,9 +438,10 @@ class StockPanelTest {
         waitFor(loaded,"Pending refresh");waitFor(history,"Pending history");
         onEdt(() -> {assertEquals(product.id(),((Product)panel.productSelector().getSelectedItem()).id());assertFalse(panel.quantityField().isEnabled());assertEquals("10",panel.quantityField().getText());assertEquals(pendingMessage.get(),panel.statusLabel().getText());});
         try(var c=database.open();var statement=c.createStatement()){statement.execute("DROP TRIGGER fail_receipt");}
-        CountDownLatch saved=new CountDownLatch(1),reloaded=new CountDownLatch(1),shown=new CountDownLatch(1);
-        onEdt(() -> {panel.setOnReceiptWorkerDone(saved::countDown);panel.setOnLoadWorkerDone(reloaded::countDown);panel.setOnHistoryWorkerDone(shown::countDown);panel.receiveButton().doClick();});
-        waitFor(saved,"Retry receipt");waitFor(reloaded,"Retry reload");waitFor(shown,"Retry history");
+        CountDownLatch saved=new CountDownLatch(1),reloaded=new CountDownLatch(1);
+        onEdt(() -> {panel.setOnReceiptWorkerDone(saved::countDown);panel.setOnLoadWorkerDone(reloaded::countDown);panel.receiveButton().doClick();});
+        waitFor(saved,"Retry receipt");waitFor(reloaded,"Retry reload");
+        waitForHistoryRow(panel,"T-shirt delivery");
         onEdt(() -> {assertEquals(product.id(),((Product)panel.productSelector().getSelectedItem()).id());assertEquals("T-shirt delivery",panel.historyTable().getValueAt(0,3));});
         assertEquals(10000,stock.current(shopId,product.id()).quantityMilli());
     }

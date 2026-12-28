@@ -55,7 +55,7 @@ class SettingsRouteTest {
 
             edt(() -> {
                 assertEquals("products", shell.selectedScreenId(), "Products stays the first screen");
-                assertEquals(List.of("Overview", "Products", "Stock", "Sales", "Settings"), entries(shell));
+                assertEquals(List.of("Overview", "Products", "Stock", "Sales", "Customers", "Settings"), entries(shell));
                 assertEquals(0, count(shell, SettingsPanel.class), "Nothing is built before the entry is opened");
                 shell.selectScreen("settings");
                 return null;
@@ -102,7 +102,7 @@ class SettingsRouteTest {
             AppContext shop = AppContextLoader.load(location);
             ShellPanel shell = open(Locale.FRENCH, location, shop);
             edt(() -> {
-                assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Paramètres"), entries(shell));
+                assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Paramètres"), entries(shell));
                 shell.selectScreen("settings");
                 return null;
             });
@@ -194,7 +194,7 @@ class SettingsRouteTest {
 
     /**
      * Every height a window can leave inside its title bar, from the smallest one, in both widths of the menu. The
-     * seventh entry stands for the customers page that is coming.
+     * eighth entry checks the same layout with one extra route beyond the owner's seven entries.
      */
     @Test
     void everyEntryTheReminderAndTheUserFitInEveryWindowEvenWithOneMoreEntry() throws Exception {
@@ -208,8 +208,8 @@ class SettingsRouteTest {
             for (Locale locale : List.of(Locale.FRENCH, Locale.ENGLISH)) {
                 ShellPanel shell = open(locale, location, AppContextLoader.signedIn(shop, owner));
                 await(edt(shell::reminderReady));
-                for (int entries : new int[] {6, 7}) {
-                    if (entries == 7) edt(() -> { oneMoreEntry(shell); return null; });
+                for (int entries : new int[] {7, 8}) {
+                    if (entries == 8) edt(() -> { oneMoreEntry(shell); return null; });
                     for (int width : new int[] {944, 1350}) {
                         edt(() -> {
                             for (int height = 553; height <= 900; height += 3) assertMenuFits(shell, entries, new int[] {width, height});
@@ -221,7 +221,7 @@ class SettingsRouteTest {
                 edt(() -> {                                 // the longest thing the user's corner can say
                     find(shell, javax.swing.JTextArea.class, "signOutNotice").setText(Messages.load(locale).get("staff.signOut.busy"));
                     find(shell, javax.swing.JTextArea.class, "signOutNotice").setVisible(true);
-                    assertMenuFits(shell, 7, new int[] {1084, 673});
+                    assertMenuFits(shell, 8, new int[] {1084, 673});
                     return null;
                 });
             }
