@@ -692,7 +692,7 @@ public final class StockPanel extends JPanel {
                                 CatalogStyle.localDateTime(movement.createdAt(),messages.getLocale()),
                                 message("stock.type." + movement.type().name().toLowerCase(java.util.Locale.ROOT), movement.type().name()),
                                 formatQuantity(movement.quantityMilli()),
-                                movement.reason()
+                                MovementReason.shown(movement, messages)
                         });
                     }
 
