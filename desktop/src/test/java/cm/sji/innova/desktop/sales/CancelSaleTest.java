@@ -443,7 +443,7 @@ class CancelSaleTest {
         ResourceBundle french = Messages.load(Locale.FRENCH).bundle();
         ResourceBundle english = Messages.load(Locale.ENGLISH).bundle();
         List<String> keys = english.keySet().stream().filter(key -> key.startsWith("sales.cancel.")).sorted().toList();
-        assertEquals(32, keys.size());
+        assertEquals(39, keys.size());
         assertEquals(keys, french.keySet().stream().filter(key -> key.startsWith("sales.cancel.")).sorted().toList());
         for (String key : keys) {
             assertFalse(french.getString(key).isBlank() || english.getString(key).isBlank(), key);

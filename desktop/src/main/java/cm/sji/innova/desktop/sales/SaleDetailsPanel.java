@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.UUID;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
@@ -28,6 +29,7 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 
@@ -57,6 +59,7 @@ final class SaleDetailsPanel extends JPanel {
     private final JLabel title = named(CatalogStyle.label(" ", 28, true), "receiptTitle");
     private final JLabel date = named(CatalogStyle.label(" ", 16, true), "receiptDate");
     private final JLabel payment = named(CatalogStyle.label(" ", 16, true), "receiptPayment");
+    private final JLabel paymentDetail = named(CatalogStyle.label(" ", 13, false), "receiptPaymentDetail");
     private final JLabel status = named(CatalogStyle.label(" ", 16, true), "receiptStatus");
     private final JLabel linesHeading = named(CatalogStyle.label(" ", 18, true), "receiptLinesHeading");
     private final JLabel total = named(CatalogStyle.amountLabel(), "receiptTotal");
@@ -109,7 +112,7 @@ final class SaleDetailsPanel extends JPanel {
             back.setEnabled(true);
             switch (outcome) {
                 case SaleCancellation.Outcome.Cancelled done -> answered(done.sale(), FeedbackStrip.Tone.SUCCESS,
-                        t("sales.cancel.done", money.format(done.sale().sale().totalAmount())));
+                        t(CancelSalePanel.forPayment("sales.cancel.done", done.sale().sale()), money.format(done.sale().sale().totalAmount())));
                 case SaleCancellation.Outcome.AlreadyCancelled earlier ->
                         answered(earlier.sale(), FeedbackStrip.Tone.INFO, t("sales.cancel.already"));
                 case SaleCancellation.Outcome.Kept kept ->
@@ -140,14 +143,17 @@ final class SaleDetailsPanel extends JPanel {
     void show(SaleState state) {
         boolean same = shown != null && shown.sale().id().equals(state.sale().id());
         shown = Objects.requireNonNull(state, "state");
-        if (!same) answer.setText("");
+        if (!same) {
+            answer.setText("");
+            setPaymentDetail("");
+        }
         if (cancelSale != null) cancelSale.show(state);
         Sale sale = state.sale();
         items = sale.items();
         title.setText(t("sales.receipt.title", sale.receiptNumber()));
         date.setText(CatalogStyle.localDateTime(sale.createdAt(), dateLocale));
         payment.setText(paymentText(sale.paymentMethod()));
-        status.setText(t(state.voided() ? "sales.history.voided" : "sales.history.paid"));
+        status.setText(t(statusKey(state)));
         linesHeading.setText(t("sales.receipt.lines", items.size()));
         total.setText(money.format(sale.totalAmount()) + " FCFA");
         cancelled.setText(state.voidEvent()
@@ -160,6 +166,23 @@ final class SaleDetailsPanel extends JPanel {
         SwingUtilities.invokeLater(() -> { cancelled.revalidate(); answer.revalidate(); });
         revalidate();
         repaint();
+    }
+
+    /** The history and the receipt use the same word. A sale on credit is never called paid. */
+    static String statusKey(SaleState state) {
+        if (state.voided()) return "sales.history.voided";
+        return state.sale().paymentMethod() == PaymentMethod.CREDIT ? "sales.history.credit" : "sales.history.paid";
+    }
+
+    /** The customer or the Mobile Money reference, once it is read, if this sale is still on the page. */
+    void showPaymentDetail(UUID saleId, String detail) {
+        if (shown != null && shown.sale().id().equals(saleId)) setPaymentDetail(detail);
+    }
+
+    private void setPaymentDetail(String detail) {
+        paymentDetail.setText(detail.isEmpty() ? " " : detail);
+        paymentDetail.setToolTipText(detail.isEmpty() ? null : detail);
+        paymentDetail.setVisible(!detail.isEmpty());
     }
 
     /** The sale on the page, or null before the first one is opened. */
@@ -198,16 +221,22 @@ final class SaleDetailsPanel extends JPanel {
 
         JPanel facts = CatalogStyle.panel(new GridLayout(1, 3, 16, 0));
         facts.add(fact("sales.receipt.date", date));
-        facts.add(fact("sales.receipt.payment", payment));
+        JComponent paid = fact("sales.receipt.payment", payment);
+        paymentDetail.setForeground(CatalogStyle.MUTED);
+        paymentDetail.setVisible(false);
+        paid.add(paymentDetail, BorderLayout.SOUTH);
+        facts.add(paid);
         facts.add(fact("sales.receipt.status", status));
 
         JComponent list = buildLines();
         // In the smallest window an open question can leave no room for a single line: then the list is hidden
         // instead of showing a header with nothing under it. The question names what goes back into stock.
+        // The second line under "Paiement" (C3) can take the room of the heading too: it is never cut in half.
         JPanel itemsArea = new JPanel(new BorderLayout(0, 8)) {
             @Override public void doLayout() {
                 int left = getHeight() - linesHeading.getPreferredSize().height - 8 - lines.getTableHeader().getPreferredSize().height;
                 list.setVisible(left >= lines.getRowHeight());
+                linesHeading.setVisible(getHeight() >= linesHeading.getPreferredSize().height);
                 super.doLayout();
             }
         };
@@ -241,6 +270,7 @@ final class SaleDetailsPanel extends JPanel {
         JLabel caption = CatalogStyle.label(t(captionKey), 12, false);
         caption.setForeground(CatalogStyle.MUTED);
         caption.setLabelFor(value);
+        value.setVerticalAlignment(SwingConstants.TOP);
         value.getAccessibleContext().setAccessibleName(t(captionKey));
         JPanel fact = CatalogStyle.panel(new BorderLayout(0, 4));
         fact.add(caption, BorderLayout.NORTH);

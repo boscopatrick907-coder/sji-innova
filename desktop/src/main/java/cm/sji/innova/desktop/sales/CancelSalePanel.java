@@ -1,6 +1,6 @@
 package cm.sji.innova.desktop.sales;
 
-import cm.sji.innova.core.sale.PaymentMethod;
+import cm.sji.innova.core.sale.Sale;
 import cm.sji.innova.core.sale.SaleItem;
 import cm.sji.innova.core.sale.SaleState;
 import cm.sji.innova.desktop.catalog.CatalogStyle;
@@ -111,7 +111,7 @@ final class CancelSalePanel extends JPanel {
         boolean same = sale != null && sale.sale().id().equals(state.sale().id());
         sale = Objects.requireNonNull(state, "state");
         if (step == Step.SENDING && same) return;       // the answer on its way decides
-        boolean cancellable = !state.voided() && state.sale().paymentMethod() == PaymentMethod.CASH;
+        boolean cancellable = !state.voided();
         boolean waitsHere = waiting != null && waiting.sale().sale().id().equals(state.sale().id());
         if (!same || step == Step.WAITING) {
             reason.setText("");
@@ -142,6 +142,15 @@ final class CancelSalePanel extends JPanel {
     }
 
     boolean isBusy() { return step == Step.SENDING; }
+
+    /** The words for this sale: cash is given back, Mobile Money is sent back, and a debt gets smaller. */
+    static String forPayment(String key, Sale sale) {
+        return switch (sale.paymentMethod()) {
+            case CASH -> key;
+            case MOMO -> key + ".momo";
+            case CREDIT -> key + ".credit";
+        };
+    }
 
     /** True while leaving would lose a question or an answer. A waiting request is not lost: it is on the disk. */
     boolean hasOpenWork() { return step == Step.ASKING || step == Step.SENDING; }
@@ -178,7 +187,7 @@ final class CancelSalePanel extends JPanel {
 
     private void describe() {
         title.setText(t("sales.cancel.title", sale.sale().receiptNumber()));
-        effect.setText(t("sales.cancel.effect", itemsText(sale.sale().items()), money.format(sale.sale().totalAmount())));
+        effect.setText(t(forPayment("sales.cancel.effect", sale.sale()), itemsText(sale.sale().items()), money.format(sale.sale().totalAmount())));
     }
 
     private void confirmed() {
@@ -241,6 +250,7 @@ final class CancelSalePanel extends JPanel {
                 say(FeedbackStrip.Tone.ERROR, t(switch (failed.why()) {
                     case OWNER_ONLY -> "sales.cancel.error.ownerOnly";
                     case REFUSED -> "sales.cancel.error.refused";
+                    case REPAID -> "sales.cancel.error.repaid";
                     case NOT_SAVED -> "sales.cancel.error.notSaved";
                     case NOT_KEPT -> "sales.cancel.error.notKept";
                     case ANOTHER_WAITING -> "sales.cancel.error.anotherWaiting";

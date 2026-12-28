@@ -27,6 +27,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -112,6 +113,45 @@ class SalesShellIntegrationTest {
         assertEquals(1, sales.size());
         assertEquals(2_000, sales.getFirst().totalAmount());
         assertEquals(first.deviceId(), sales.getFirst().deviceId());
+    }
+
+    /** C3: nothing is prepared by the test, so the real window itself must give the customers to the Sales page. */
+    @Test
+    void sellOnCreditThroughTheShellThenRestartAndSeeTheSameDebt() throws Exception {
+        LocalAppData location = new LocalAppData(directory.resolve("shop"));
+        AppContext first = AppContextLoader.load(location);
+        Product rice = first.products().create(first.shopId(), "Rice", 1_000);
+        first.stock().receive(UUID.randomUUID(), first.shopId(), rice.id(), first.deviceId(), 10_000, "Test delivery");
+
+        SalesPanel page = openSales(first, Locale.ENGLISH).sales();
+        edt(() -> {
+            find(page, JTextField.class, "salesSearch").setText("rice");
+            find(page, JButton.class, "salesAdd").doClick();
+            find(page, JButton.class, "salesCheckout").doClick();
+            find(page, JToggleButton.class, "salesPay-credit").doClick();
+        });
+        waitUntilIdle(page);
+        edt(() -> {
+            find(page, JButton.class, "salesNewCustomer").doClick();
+            find(page, JTextField.class, "salesNewCustomerName").setText("Awa");
+            find(page, JButton.class, "salesNewCustomerSave").doClick();
+        });
+        waitUntilIdle(page);
+        edt(() -> find(page, JButton.class, "salesConfirm").doClick());
+        waitUntilIdle(page);
+
+        assertFalse(Files.exists(location.pendingCheckoutFile()));
+        SalesPanel reopened = openSales(AppContextLoader.load(location), Locale.ENGLISH).sales();
+        edt(() -> {
+            find(reopened, JTextField.class, "salesSearch").setText("rice");
+            find(reopened, JButton.class, "salesAdd").doClick();
+            find(reopened, JButton.class, "salesCheckout").doClick();
+            find(reopened, JToggleButton.class, "salesPay-credit").doClick();
+        });
+        waitUntilIdle(reopened);
+        JTable customers = edt(() -> find(reopened, JTable.class, "salesCustomers"));
+        assertEquals(List.of("Awa", "1,000"), edt(() -> List.of(customers.getValueAt(0, 0), customers.getValueAt(0, 1))));
+        assertEquals(1, customers.getRowCount());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.sales;
 
+import cm.sji.innova.core.sale.PaymentMethod;
 import cm.sji.innova.core.sale.SaleEvent;
 import cm.sji.innova.core.sale.SaleService;
 import cm.sji.innova.core.sale.SaleState;
@@ -72,6 +73,8 @@ final class SaleCancellation {
     /** Why a sale is certainly still not cancelled by this request. */
     enum Why {
         OWNER_ONLY, REFUSED,
+        /** The customer already paid back so much of the debt that it would go below zero. */
+        REPAID,
         /** The database did not save it. */
         NOT_SAVED,
         /** The request could not be written to the disk, so it was not sent. */
@@ -82,7 +85,7 @@ final class SaleCancellation {
         BUSY;
 
         /** False if the request never left: one already waiting on the disk is then still there. */
-        boolean sent() { return this == OWNER_ONLY || this == REFUSED || this == NOT_SAVED; }
+        boolean sent() { return this == OWNER_ONLY || this == REFUSED || this == REPAID || this == NOT_SAVED; }
     }
 
     sealed interface Outcome {
@@ -209,7 +212,7 @@ final class SaleCancellation {
     private Outcome askTheCore(Request request) {
         VoidSaleRequest details = request.details();
         try {
-            VoidSaleResult result = sales.voidCashSale(details.operationId(), details.shopId(), details.saleId(),
+            VoidSaleResult result = sales.voidSale(details.operationId(), details.shopId(), details.saleId(),
                     details.deviceId(), details.performedBy(), details.reason());
             return new Outcome.Cancelled(cancelled(request.sale(), result.voidEvent()));
         } catch (PermissionDeniedException notTheOwner) {
@@ -224,7 +227,9 @@ final class SaleCancellation {
         try {
             Optional<SaleState> saved = sales.getSaleState(shopId, request.details().saleId());
             if (saved.isPresent() && saved.get().voided()) return cancelledBy(request, saved.get());
-            return new Outcome.NotCancelled(failure instanceof SQLException ? Why.NOT_SAVED : Why.REFUSED, failure);
+            // The core refuses a sale that is not cancelled with this exception only when too much was paid back.
+            boolean repaid = failure instanceof IllegalStateException && request.sale().sale().paymentMethod() == PaymentMethod.CREDIT;
+            return new Outcome.NotCancelled(failure instanceof SQLException ? Why.NOT_SAVED : repaid ? Why.REPAID : Why.REFUSED, failure);
         } catch (SQLException | RuntimeException unreadable) {
             failure.addSuppressed(unreadable);
             return new Outcome.Uncertain(failure);
