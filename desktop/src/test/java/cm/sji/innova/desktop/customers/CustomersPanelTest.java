@@ -179,6 +179,18 @@ class CustomersPanelTest {
         assertEquals("Nadia", shop.customers().find(shop.shopId(), customer.id()).orElseThrow().name());
     }
 
+    @Test void searchTableAndOpenButtonAreReallyOnThePage() throws Exception {
+        shop.customers().create(shop.shopId(), "Awa", null);
+        CustomersPanel panel = createPanel(true);
+        await(panel.initialLoadCompletion());
+        edt(() -> {
+            assertTrue(SwingUtilities.isDescendingFrom(panel.searchField(), panel), "search");
+            assertTrue(SwingUtilities.isDescendingFrom(panel.customerTable(), panel), "table");
+            assertTrue(SwingUtilities.isDescendingFrom(panel.customerListStateLabel(), panel), "empty message");
+            assertTrue(SwingUtilities.isDescendingFrom(panel.historyTable(), panel), "history");
+        });
+    }
+
     private CustomersPanel createPanel(boolean canEdit) throws Exception {
         AtomicReference<CustomersPanel> result = new AtomicReference<>();
         edt(() -> result.set(new CustomersPanel(shop.customers(), shop.shopId(), canEdit,
