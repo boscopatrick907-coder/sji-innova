@@ -5,6 +5,7 @@ import cm.sji.innova.desktop.catalog.FeedbackStrip;
 
 import cm.sji.innova.desktop.sales.SalesPanel;
 import cm.sji.innova.desktop.dashboard.DashboardPanel;
+import cm.sji.innova.desktop.customers.CustomersPanel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.FlowLayout;
@@ -93,6 +94,7 @@ public final class ShellPanel extends JPanel {
     private AppContext openedShop;
     private cm.sji.innova.core.staff.StaffDirectory staffDirectory;
     private cm.sji.innova.desktop.staff.StaffPanel staffPanel;
+    private CustomersPanel customersPanel;
 
     public ShellPanel(Messages messages, LocalAppData location, Callable<AppContext> loader, Runnable onExit) {
         super(new BorderLayout());
@@ -123,7 +125,8 @@ public final class ShellPanel extends JPanel {
     /** Leaves the shop and asks for the next person. Refused while leaving would lose work. */
     void signOut() {
         if (salesPanel.hasOpenWork() || catalog.hasOpenWork() || stockPanel != null && stockPanel.hasOpenWork()
-                || staffPanel != null && staffPanel.hasOpenWork()) {
+                || staffPanel != null && staffPanel.hasOpenWork()
+                || customersPanel != null && customersPanel.hasOpenWork()) {
             signOutNotice.setText(messages.get("staff.signOut.busy"));
             signOutNotice.setVisible(true);
             userSlot.revalidate();
@@ -178,6 +181,7 @@ public final class ShellPanel extends JPanel {
         settingsPanel = null;
         settingsReady = null;
         staffPanel = null;
+        customersPanel = null;
         showUser(context.user());
         reminderSlot.removeAll();    // OFF-03c4b: the backup reminder under the navigation, read in the background
         reminder = new cm.sji.innova.desktop.settings.BackupReminder(context.location(), messages, () -> selectScreen("settings"));
@@ -197,6 +201,7 @@ public final class ShellPanel extends JPanel {
         model.addElement(new NavItem("products", messages.get("shell.nav.products")));
         model.addElement(new NavItem("stock", messages.get("shell.nav.stock")));
         model.addElement(new NavItem("sales", messages.get("shell.nav.sales")));
+        model.addElement(new NavItem("customers", messages.get("shell.nav.customers")));
         if (context.user() != null && context.user().isOwner()) {
             model.addElement(new NavItem("staff", messages.get("shell.nav.staff")));
         }
@@ -224,6 +229,12 @@ public final class ShellPanel extends JPanel {
     /** Obtain on the EDT after showMain, then await off the EDT. */
     public CompletionStage<Void> productsReady() {
         return java.util.Objects.requireNonNull(productsReady, "Products screen is not initialized");
+    }
+
+    /** Obtain on the EDT after selecting Customers, then await off the EDT. */
+    public CompletionStage<Void> customersReady() {
+        return java.util.Objects.requireNonNull(customersPanel, "Customers screen has not been opened")
+                .initialLoadCompletion();
     }
 
     /** The id of the screen selected in the navigation, or null if nothing is selected. */
@@ -315,6 +326,11 @@ public final class ShellPanel extends JPanel {
                     catalog.refreshIfBrowsing();
                 } else if ("sales".equals(item.id())) {
                     salesPanel.reload();    // stock may have changed since this screen was last open
+                } else if ("customers".equals(item.id())) {
+                    if (customersPanel == null) {
+                        customersPanel = CustomersSlot.create(activeContext, messages);
+                        screenArea.add(customersPanel, "customers");
+                    } else customersPanel.reloadIfBrowsing();
                 } else if ("staff".equals(item.id())) {
                     if (staffPanel == null) {
                         staffPanel = new cm.sji.innova.desktop.staff.StaffPanel(staffDirectory, activeContext.user(), messages.bundle());
@@ -359,7 +375,7 @@ public final class ShellPanel extends JPanel {
                 label.setBorder(BorderFactory.createEmptyBorder(11,12,11,8));
                 String id=((NavItem)value).id();
                 int section=switch(id){case "home"->-1;case "products"->0;case "stock"->1;default->2;};
-                label.setIcon("settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():"staff".equals(id)?new cm.sji.innova.desktop.staff.StaffIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
+                label.setIcon("settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():("staff".equals(id)||"customers".equals(id))?new cm.sji.innova.desktop.staff.StaffIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
                 label.setToolTipText(value.toString());
                 return label;
             }

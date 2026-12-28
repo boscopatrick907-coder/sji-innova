@@ -41,4 +41,6 @@ public final class Messages {
     public ResourceBundle bundle() { return shared != null ? shared : fallback; }
 
     public boolean usingSharedBundle() { return shared != null; }
+
+    public Locale locale() { return locale; }
 }

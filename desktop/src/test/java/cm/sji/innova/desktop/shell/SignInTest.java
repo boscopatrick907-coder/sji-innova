@@ -120,7 +120,7 @@ class SignInTest {
         click("signInSubmit");
         waitForPage(ShellPanel.Page.MAIN);
         settle();
-        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Équipe", "Paramètres"), screens());
+        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Équipe", "Paramètres"), screens());
         assertNotNull(edt(() -> find(shell, "addCatalogProduct")));
         assertNull(edt(() -> find(shell, "shownRecoveryCode")));
 
@@ -155,7 +155,7 @@ class SignInTest {
         waitForPage(ShellPanel.Page.MAIN);
         settle();
         assertEquals("sales", edt(shell::selectedScreenId));
-        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes"), screens());
+        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients"), screens());
         assertEquals("Jean", edt(() -> ((JLabel) find(shell, "signedInName")).getText()));
 
         edt(() -> { shell.selectScreen("products"); return null; });
