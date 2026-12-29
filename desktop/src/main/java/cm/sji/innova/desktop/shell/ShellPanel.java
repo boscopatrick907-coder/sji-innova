@@ -115,7 +115,7 @@ public final class ShellPanel extends JPanel {
     }
 
     private record Opened(AppContext shop, java.util.List<cm.sji.innova.core.staff.StaffMember> people,
-                          boolean cancellationWaiting) { }
+                          boolean cancellationWaiting, boolean repaymentWaiting) { }
 
     /** Opens the shop data in the background, then asks who is there, or shows the error page. */
     public void start() {
@@ -148,7 +148,8 @@ public final class ShellPanel extends JPanel {
                 staffDirectory = new cm.sji.innova.core.persistence.SqliteStaffDirectory(
                         new cm.sji.innova.core.persistence.SqliteDatabase(shop.location().databaseFile()));
                 return new Opened(shop, staffDirectory.list(shop.shopId()),
-                        java.nio.file.Files.exists(shop.location().pendingCancellationFile()));
+                        java.nio.file.Files.exists(shop.location().pendingCancellationFile()),
+                        java.nio.file.Files.exists(shop.location().directory().resolve("pending-repayment.properties")));
             }
             @Override protected void done() {   // runs ON the event thread
                 try {
@@ -172,6 +173,8 @@ public final class ShellPanel extends JPanel {
                     showMain(AppContextLoader.signedIn(opened.shop(), member));
                     // C2: an owner whose cancellation was cut short sees it at once, at the top of Ventes.
                     if (member.isOwner() && opened.cancellationWaiting()) selectScreen("sales");
+                    // W3: anyone signing in with an unfinished repayment sees it at once in Clients.
+                    else if (opened.repaymentWaiting()) selectScreen("customers");
                 }), BorderLayout.CENTER);
         show(Page.SIGN_IN);
     }

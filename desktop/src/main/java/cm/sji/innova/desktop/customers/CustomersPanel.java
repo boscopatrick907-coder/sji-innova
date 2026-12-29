@@ -53,6 +53,9 @@ public final class CustomersPanel extends JPanel {
 
     private final CustomerService customers;
     private final UUID shopId;
+    private final UUID deviceId;
+    private final UUID performedBy;
+    private final PendingRepaymentStore pendingRepaymentStore;
     private final boolean canEdit;
     private final Messages messages;
     private final Locale locale;
@@ -84,6 +87,7 @@ public final class CustomersPanel extends JPanel {
     private JButton listRetry;
     private JButton addButton;
     private JButton openButton;
+    private JButton resumePendingRepaymentButton;
 
     private JLabel detailName;
     private JLabel detailPhone;
@@ -98,6 +102,8 @@ public final class CustomersPanel extends JPanel {
     private JButton historyRetry;
     private JButton editButton;
     private JButton backToListButton;
+    private CustomerRepaymentPanel repaymentPanel;
+    private boolean showingPendingNotice;
 
     private JTextField nameField;
     private JTextField phoneField;
@@ -108,9 +114,17 @@ public final class CustomersPanel extends JPanel {
     private JButton cancelButton;
 
     public CustomersPanel(CustomerService customers, UUID shopId, boolean canEdit, Messages messages) {
+        this(customers, shopId, canEdit, null, null, null, messages);
+    }
+
+    public CustomersPanel(CustomerService customers, UUID shopId, boolean canEdit, UUID deviceId,
+                          UUID performedBy, PendingRepaymentStore pendingRepaymentStore, Messages messages) {
         super(new BorderLayout());
         this.customers = Objects.requireNonNull(customers, "customers");
         this.shopId = Objects.requireNonNull(shopId, "shopId");
+        this.deviceId = deviceId;
+        this.performedBy = performedBy;
+        this.pendingRepaymentStore = pendingRepaymentStore;
         this.canEdit = canEdit;
         this.messages = Objects.requireNonNull(messages, "messages");
         this.locale = messages.locale();
@@ -136,7 +150,14 @@ public final class CustomersPanel extends JPanel {
         addButton.setName("addCustomer");
         addButton.getAccessibleContext().setAccessibleName(text("customers.add"));
         addButton.addActionListener(event -> beginCreate());
-        heading.add(addButton, BorderLayout.EAST);
+        JPanel headingActions = CatalogStyle.panel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        resumePendingRepaymentButton = CatalogStyle.button(text("customers.repayment.resume"), false);
+        resumePendingRepaymentButton.setName("resumePendingRepayment");
+        resumePendingRepaymentButton.setVisible(false);
+        resumePendingRepaymentButton.addActionListener(event -> openPendingRepaymentCustomer());
+        headingActions.add(resumePendingRepaymentButton);
+        headingActions.add(addButton);
+        heading.add(headingActions, BorderLayout.EAST);
         page.add(heading, BorderLayout.NORTH);
 
         JPanel content = CatalogStyle.panel(new BorderLayout(0, 12));
@@ -259,6 +280,11 @@ public final class CustomersPanel extends JPanel {
         balanceCard.add(detailBalance, BorderLayout.CENTER);
         body.add(balanceCard, BorderLayout.NORTH);
 
+        repaymentPanel = new CustomerRepaymentPanel(customers, shopId, deviceId, performedBy,
+                pendingRepaymentStore, messages, this::refreshAfterRepayment,
+                this::pendingRepaymentChanged, this::repaymentRecoveryBlockedChanged);
+        JPanel detailSections = CatalogStyle.panel(new BorderLayout(0, 10));
+
         historyModel = new DefaultTableModel(new Object[0][5], new String[] {
                 text("customers.history.column.date"), text("customers.history.column.activity"),
                 text("customers.history.column.reference"), text("customers.history.column.amount"),
@@ -314,7 +340,9 @@ public final class CustomersPanel extends JPanel {
         historyFooter.add(historyRetry, BorderLayout.EAST);
         historyContent.add(historyFooter, BorderLayout.SOUTH);
         historyCard.add(historyContent, BorderLayout.CENTER);
-        body.add(historyCard, BorderLayout.CENTER);
+        detailSections.add(repaymentPanel, BorderLayout.NORTH);
+        detailSections.add(historyCard, BorderLayout.CENTER);
+        body.add(CatalogStyle.scrollContent(detailSections, 360), BorderLayout.CENTER);
         page.add(body, BorderLayout.CENTER);
         return page;
     }
@@ -422,6 +450,7 @@ public final class CustomersPanel extends JPanel {
                     setListMessage("", FeedbackStrip.Tone.INFO);
                     listRetry.setVisible(false);
                     completion.complete(null);
+                    if (repaymentPanel != null) pendingRepaymentChanged(repaymentPanel.pendingRequest());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     failListLoad(interrupted, completion);
@@ -528,6 +557,7 @@ public final class CustomersPanel extends JPanel {
                     renderHistory(snapshot.history());
                     setDetailMessage(showSavedFeedback ? text("customers.saved") : "",
                             showSavedFeedback ? FeedbackStrip.Tone.SUCCESS : FeedbackStrip.Tone.INFO);
+                    repaymentPanel.showCustomer(snapshot.customer(), snapshot.balance());
                     completion.complete(null);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
@@ -587,7 +617,7 @@ public final class CustomersPanel extends JPanel {
     }
 
     private void beginEdit() {
-        if (!canEdit || selectedCustomer == null) return;
+        if (!canEdit || selectedCustomer == null || repaymentPanel != null && repaymentPanel.hasOpenWork()) return;
         editingCustomer = selectedCustomer;
         nameField.setText(editingCustomer.name());
         phoneField.setText(editingCustomer.phone() == null ? "" : editingCustomer.phone());
@@ -703,7 +733,8 @@ public final class CustomersPanel extends JPanel {
     }
 
     private void returnToList() {
-        if (saving) return;
+        if (saving || repaymentPanel != null && repaymentPanel.hasOpenWork()) return;
+        if (repaymentPanel != null) repaymentPanel.clearReviewIfUnconfirmed();
         selectedCustomer = null;
         view = View.LIST;
         ((CardLayout) pages.getLayout()).show(pages, View.LIST.name());
@@ -720,10 +751,14 @@ public final class CustomersPanel extends JPanel {
     CompletionStage<Void> loadCompletion() { return listLoad; }
     CompletionStage<Void> detailLoadCompletion() { return detailLoad; }
     CompletionStage<Void> saveCompletion() { return formSave; }
-    public boolean hasOpenWork() { return saving || view == View.CREATE || view == View.EDIT; }
+    public boolean hasOpenWork() {
+        return saving || view == View.CREATE || view == View.EDIT
+                || repaymentPanel != null && repaymentPanel.hasOpenWork();
+    }
     JTextField searchField() { return searchField; }
     JLabel totalOwedLabel() { return totalOwed; }
     JLabel customerListStateLabel() { return customerEmptyLabel; }
+    JLabel listStatusLabel() { return listMessage; }
     JLabel formStatusLabel() { return formMessage; }
     JLabel detailStatusLabel() { return detailMessage; }
     JLabel customerNameLabel() { return detailName; }
@@ -736,6 +771,48 @@ public final class CustomersPanel extends JPanel {
     JButton addButton() { return addButton; }
     JButton saveButton() { return saveButton; }
     JButton editCustomerButton() { return editButton; }
+    JButton resumePendingRepaymentButton() { return resumePendingRepaymentButton; }
+    CustomerRepaymentPanel repaymentPanel() { return repaymentPanel; }
+
+    private void refreshAfterRepayment() {
+        loadCustomers(false);
+        if (view == View.DETAIL && selectedCustomer != null) loadCustomerDetail(selectedCustomer.id());
+    }
+
+    private void pendingRepaymentChanged(PendingRepayment pending) {
+        if (resumePendingRepaymentButton == null) return;
+        resumePendingRepaymentButton.setVisible(pending != null);
+        resumePendingRepaymentButton.setEnabled(pending != null && hasLoadedCustomers);
+        if (pending != null && hasLoadedCustomers && view == View.LIST) {
+            showingPendingNotice = true;
+            setListMessage(text("customers.repayment.pendingInList"), FeedbackStrip.Tone.WARNING);
+        } else if (repaymentPanel != null && repaymentPanel.isRecoveryBlocked() && hasLoadedCustomers && view == View.LIST) {
+            showingPendingNotice = true;
+            setListMessage(text("customers.repayment.recoveryError"), FeedbackStrip.Tone.ERROR);
+        } else if (pending == null && showingPendingNotice) {
+            showingPendingNotice = false;
+            setListMessage("", FeedbackStrip.Tone.INFO);
+        }
+    }
+
+    private void repaymentRecoveryBlockedChanged(boolean blocked) {
+        if (blocked && hasLoadedCustomers && view == View.LIST) {
+            showingPendingNotice = true;
+            setListMessage(text("customers.repayment.recoveryError"), FeedbackStrip.Tone.ERROR);
+        } else if (!blocked && repaymentPanel != null && repaymentPanel.pendingRequest() == null && showingPendingNotice) {
+            showingPendingNotice = false;
+            setListMessage("", FeedbackStrip.Tone.INFO);
+        }
+    }
+
+    private void openPendingRepaymentCustomer() {
+        PendingRepayment pending = repaymentPanel.pendingRequest();
+        if (pending == null) return;
+        customerRows.stream().map(CustomerRow::customer)
+                .filter(customer -> customer.id().equals(pending.customerId()))
+                .findFirst().ifPresentOrElse(this::openCustomer,
+                        () -> setListMessage(text("customers.repayment.customerMissing"), FeedbackStrip.Tone.ERROR));
+    }
 
     private void setListMessage(String value, FeedbackStrip.Tone tone) {
         listMessage.setText(value == null || value.isBlank() ? " " : value);

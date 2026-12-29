@@ -72,6 +72,7 @@ public final class BackupService {
     /** Requests saved before submission. While one exists, its operation's result is unknown. */
     static final List<String> SAVED_REQUESTS = List.of("pending-stock-receipt.properties",
             "pending-stock-adjustment.properties", "pending-checkout.txt", "pending-cancellation.properties",
+            "pending-repayment.properties",
             "pending-csv.properties");
     private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss");
     private static final Duration DRAIN = Duration.ofSeconds(30);

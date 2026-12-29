@@ -69,7 +69,7 @@ class BackupServiceTest {
     /** 15:30 in Douala, where the backup's file name takes its time from. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-11T14:30:00Z"), ZoneId.of("Africa/Douala"));
     private static final List<String> LOCKS = List.of(".pending-stock-receipt.lock", "pending-checkout.txt.lock",
-            "pending-cancellation.properties.lock",
+            "pending-cancellation.properties.lock", ".pending-repayment.lock",
             ".csv-import.lock", DataFolderCoordinator.LOCK_FILE, ".photo-store.lock");
 
     @TempDir Path directory;
@@ -247,6 +247,7 @@ class BackupServiceTest {
     @Test
     void noBackupWhileARequestIsSavedAndTheRequestIsNamed() throws Exception {
         assertTrue(BackupService.SAVED_REQUESTS.contains(location.pendingCancellationFile().getFileName().toString()), "C2: a cancellation too");
+        assertTrue(BackupService.SAVED_REQUESTS.contains("pending-repayment.properties"), "A pending repayment blocks backup");
         for (String saved : BackupService.SAVED_REQUESTS) {
             Path file = location.directory().resolve(saved);
             Files.writeString(file, "a saved request");
