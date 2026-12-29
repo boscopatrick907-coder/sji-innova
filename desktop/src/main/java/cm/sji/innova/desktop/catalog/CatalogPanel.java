@@ -288,7 +288,7 @@ public final class CatalogPanel extends JPanel {
                     var model=new DefaultTableModel(new String[]{t("stock.history.date"),t("stock.history.type"),t("stock.history.quantity"),t("stock.history.reason")},0){public boolean isCellEditable(int r,int c){return false;}};
                     for(var movement:rows){
                         String kind=switch(movement.type()){case DELIVERY->t("stock.type.delivery");case ADJUSTMENT->t("stock.type.adjustment");case SALE->t("stock.type.sale");case VOID->t("stock.type.void");};
-                        model.addRow(new Object[]{CatalogStyle.localDateTime(movement.createdAt(),messages.getLocale()),kind,(movement.quantityMilli()>0?"+":"")+numbers.format(BigDecimal.valueOf(movement.quantityMilli(),3))+" "+quantityUnit(p.unit(),movement.quantityMilli()),movement.reason()});
+                        model.addRow(new Object[]{CatalogStyle.localDateTime(movement.createdAt(),messages.getLocale()),kind,(movement.quantityMilli()>0?"+":"")+numbers.format(BigDecimal.valueOf(movement.quantityMilli(),3))+" "+quantityUnit(p.unit(),movement.quantityMilli()),cm.sji.innova.desktop.stock.MovementReason.shown(movement,messages)});
                     }
                     JTable historyTable=new JTable(model);historyTable.setName("productMovementHistory");historyTable.setRowHeight(40);
                     JPanel history=CatalogStyle.tableCard(t("catalog.movements"),historyTable,t("empty.movements"));CatalogStyle.alignColumns(historyTable,2);

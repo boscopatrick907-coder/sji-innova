@@ -130,7 +130,8 @@ public final class CustomersPanel extends JPanel {
         this.locale = messages.locale();
         this.money = NumberFormat.getIntegerInstance(locale);
         money.setGroupingUsed(true);
-        setOpaque(false);
+        setBackground(CatalogStyle.PAPER);
+        pages.setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(22, 24, 24, 24));
 
         pages.add(buildListPage(), View.LIST.name());
@@ -236,6 +237,7 @@ public final class CustomersPanel extends JPanel {
         tableCard.add(CatalogStyle.label(text("customers.listHeading"), 18, true), BorderLayout.NORTH);
         tableCard.add(customerRowsHost, BorderLayout.CENTER);
         tableArea.add(tableCard, BorderLayout.CENTER);
+        content.add(tableArea, BorderLayout.CENTER);
 
         listMessage = new JLabel(" ");
         listFeedback = CatalogStyle.feedback(listMessage, FeedbackStrip.Tone.INFO);
@@ -350,7 +352,9 @@ public final class CustomersPanel extends JPanel {
         JButton back = CatalogStyle.arrowButton(text("customers.back"), false, true);
         back.setName("customerFormBack");
         back.addActionListener(event -> cancelForm());
-        page.add(back, BorderLayout.NORTH);
+        JPanel backRow = CatalogStyle.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        backRow.add(back);
+        page.add(backRow, BorderLayout.NORTH);
 
         JPanel form = CatalogStyle.surface(new GridBagLayout());
         GridBagConstraints row = new GridBagConstraints();
@@ -389,7 +393,9 @@ public final class CustomersPanel extends JPanel {
         row.gridy = 4;
         row.insets = new Insets(2, 0, 0, 0);
         form.add(actions, row);
-        page.add(CatalogStyle.scrollContent(CatalogStyle.widthLimited(form, 720), 300), BorderLayout.CENTER);
+        JPanel top = CatalogStyle.panel(new BorderLayout());
+        top.add(CatalogStyle.widthLimited(form, 720), BorderLayout.NORTH);
+        page.add(CatalogStyle.scrollContent(top, 300), BorderLayout.CENTER);
         return page;
     }
 
