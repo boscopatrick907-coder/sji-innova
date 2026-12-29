@@ -95,6 +95,7 @@ public final class ShellPanel extends JPanel {
     private cm.sji.innova.core.staff.StaffDirectory staffDirectory;
     private cm.sji.innova.desktop.staff.StaffPanel staffPanel;
     private CustomersPanel customersPanel;
+    private cm.sji.innova.desktop.suppliers.SuppliersPanel suppliersPanel;
 
     public ShellPanel(Messages messages, LocalAppData location, Callable<AppContext> loader, Runnable onExit) {
         super(new BorderLayout());
@@ -114,7 +115,7 @@ public final class ShellPanel extends JPanel {
     }
 
     private record Opened(AppContext shop, java.util.List<cm.sji.innova.core.staff.StaffMember> people,
-                          boolean cancellationWaiting) { }
+                          boolean cancellationWaiting, boolean repaymentWaiting) { }
 
     /** Opens the shop data in the background, then asks who is there, or shows the error page. */
     public void start() {
@@ -126,7 +127,8 @@ public final class ShellPanel extends JPanel {
     void signOut() {
         if (salesPanel.hasOpenWork() || catalog.hasOpenWork() || stockPanel != null && stockPanel.hasOpenWork()
                 || staffPanel != null && staffPanel.hasOpenWork()
-                || customersPanel != null && customersPanel.hasOpenWork()) {
+                || customersPanel != null && customersPanel.hasOpenWork()
+                || suppliersPanel != null && suppliersPanel.hasOpenWork()) {
             signOutNotice.setText(messages.get("staff.signOut.busy"));
             signOutNotice.setVisible(true);
             userSlot.revalidate();
@@ -146,7 +148,8 @@ public final class ShellPanel extends JPanel {
                 staffDirectory = new cm.sji.innova.core.persistence.SqliteStaffDirectory(
                         new cm.sji.innova.core.persistence.SqliteDatabase(shop.location().databaseFile()));
                 return new Opened(shop, staffDirectory.list(shop.shopId()),
-                        java.nio.file.Files.exists(shop.location().pendingCancellationFile()));
+                        java.nio.file.Files.exists(shop.location().pendingCancellationFile()),
+                        java.nio.file.Files.exists(shop.location().directory().resolve("pending-repayment.properties")));
             }
             @Override protected void done() {   // runs ON the event thread
                 try {
@@ -170,6 +173,8 @@ public final class ShellPanel extends JPanel {
                     showMain(AppContextLoader.signedIn(opened.shop(), member));
                     // C2: an owner whose cancellation was cut short sees it at once, at the top of Ventes.
                     if (member.isOwner() && opened.cancellationWaiting()) selectScreen("sales");
+                    // W3: anyone signing in with an unfinished repayment sees it at once in Clients.
+                    else if (opened.repaymentWaiting()) selectScreen("customers");
                 }), BorderLayout.CENTER);
         show(Page.SIGN_IN);
     }
@@ -182,6 +187,7 @@ public final class ShellPanel extends JPanel {
         settingsReady = null;
         staffPanel = null;
         customersPanel = null;
+        suppliersPanel = null;
         showUser(context.user());
         reminderSlot.removeAll();    // OFF-03c4b: the backup reminder under the navigation, read in the background
         reminder = new cm.sji.innova.desktop.settings.BackupReminder(context.location(), messages, () -> selectScreen("settings"));
@@ -202,6 +208,7 @@ public final class ShellPanel extends JPanel {
         model.addElement(new NavItem("stock", messages.get("shell.nav.stock")));
         model.addElement(new NavItem("sales", messages.get("shell.nav.sales")));
         model.addElement(new NavItem("customers", messages.get("shell.nav.customers")));
+        if (context.canManage()) model.addElement(new NavItem("suppliers", messages.get("shell.nav.suppliers")));
         if (context.user() != null && context.user().isOwner()) {
             model.addElement(new NavItem("staff", messages.get("shell.nav.staff")));
         }
@@ -331,6 +338,12 @@ public final class ShellPanel extends JPanel {
                         customersPanel = CustomersSlot.create(activeContext, messages);
                         screenArea.add(customersPanel, "customers");
                     } else customersPanel.reloadIfBrowsing();
+                } else if ("suppliers".equals(item.id())) {
+                    if (suppliersPanel == null) {
+                        suppliersPanel = new cm.sji.innova.desktop.suppliers.SuppliersPanel(activeContext.suppliers(),
+                                activeContext.products(), activeContext.shopId(), activeContext.deviceId(), messages);
+                        screenArea.add(suppliersPanel, "suppliers");
+                    } else suppliersPanel.reloadIfBrowsing();
                 } else if ("staff".equals(item.id())) {
                     if (staffPanel == null) {
                         staffPanel = new cm.sji.innova.desktop.staff.StaffPanel(staffDirectory, activeContext.user(), messages.bundle());
@@ -375,7 +388,7 @@ public final class ShellPanel extends JPanel {
                 label.setBorder(BorderFactory.createEmptyBorder(11,12,11,8));
                 String id=((NavItem)value).id();
                 int section=switch(id){case "home"->-1;case "products"->0;case "stock"->1;default->2;};
-                label.setIcon("settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():("staff".equals(id)||"customers".equals(id))?new cm.sji.innova.desktop.staff.StaffIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
+                label.setIcon("suppliers".equals(id)?new cm.sji.innova.desktop.suppliers.SupplierIcon():"settings".equals(id)?new cm.sji.innova.desktop.settings.SettingsIcon():("staff".equals(id)||"customers".equals(id))?new cm.sji.innova.desktop.staff.StaffIcon():new CatalogStyle.NavigationIcon(section));label.setIconTextGap(12);
                 label.setToolTipText(value.toString());
                 return label;
             }

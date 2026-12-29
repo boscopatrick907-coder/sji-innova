@@ -46,7 +46,7 @@ You also give Jean Pascal access to the repository today, merge pull requests, k
 
 - **Imprimer** on the receipt page and after a saved sale, using the normal Windows print dialog.
   "Microsoft Print to PDF" gives a PDF, so no printer is needed for the demo.
-- Shop name and phone in Settings, owner only. Use schema **13**, after Willy's 12.
+- Shop name and phone in Settings, owner only. Use schema **14**: suppliers took 13.
 - A printing error must never look like a failed sale: the sale is already saved.
 
 ## P4 — Freeze, test, rehearse (everyone)

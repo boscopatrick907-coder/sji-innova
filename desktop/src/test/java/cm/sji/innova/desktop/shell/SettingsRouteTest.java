@@ -55,7 +55,7 @@ class SettingsRouteTest {
 
             edt(() -> {
                 assertEquals("products", shell.selectedScreenId(), "Products stays the first screen");
-                assertEquals(List.of("Overview", "Products", "Stock", "Sales", "Customers", "Settings"), entries(shell));
+                assertEquals(List.of("Overview", "Products", "Stock", "Sales", "Customers", "Suppliers", "Settings"), entries(shell));
                 assertEquals(0, count(shell, SettingsPanel.class), "Nothing is built before the entry is opened");
                 shell.selectScreen("settings");
                 return null;
@@ -102,7 +102,7 @@ class SettingsRouteTest {
             AppContext shop = AppContextLoader.load(location);
             ShellPanel shell = open(Locale.FRENCH, location, shop);
             edt(() -> {
-                assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Paramètres"), entries(shell));
+                assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Fournisseurs", "Paramètres"), entries(shell));
                 shell.selectScreen("settings");
                 return null;
             });
@@ -193,11 +193,11 @@ class SettingsRouteTest {
     }
 
     /**
-     * Every height a window can leave inside its title bar, from the smallest one, in both widths of the menu. The
-     * eighth entry checks the same layout with one extra route beyond the owner's seven entries.
+     * Every height a window can leave inside its title bar, from the smallest one, in both widths of the menu, with the
+     * owner's eight entries. The menu is full: a ninth would cut the backup reminder in the smallest window.
      */
     @Test
-    void everyEntryTheReminderAndTheUserFitInEveryWindowEvenWithOneMoreEntry() throws Exception {
+    void everyEntryTheReminderAndTheUserFitInEveryWindow() throws Exception {
         edt(() -> { com.formdev.flatlaf.FlatLightLaf.setup(); cm.sji.innova.desktop.catalog.CatalogStyle.installDefaults(); return null; });
         LocalAppData location = new LocalAppData(directory.resolve("menu"));
         DataFolderCoordinator coordinator = DataFolderCoordinator.forFolder(location);
@@ -208,15 +208,12 @@ class SettingsRouteTest {
             for (Locale locale : List.of(Locale.FRENCH, Locale.ENGLISH)) {
                 ShellPanel shell = open(locale, location, AppContextLoader.signedIn(shop, owner));
                 await(edt(shell::reminderReady));
-                for (int entries : new int[] {7, 8}) {
-                    if (entries == 8) edt(() -> { oneMoreEntry(shell); return null; });
-                    for (int width : new int[] {944, 1350}) {
-                        edt(() -> {
-                            for (int height = 553; height <= 900; height += 3) assertMenuFits(shell, entries, new int[] {width, height});
-                            assertMenuFits(shell, entries, new int[] {width, 553});         // and small again
-                            return null;
-                        });
-                    }
+                for (int width : new int[] {944, 1350}) {
+                    edt(() -> {
+                        for (int height = 553; height <= 900; height += 3) assertMenuFits(shell, 8, new int[] {width, height});
+                        assertMenuFits(shell, 8, new int[] {width, 553});         // and small again
+                        return null;
+                    });
                 }
                 edt(() -> {                                 // the longest thing the user's corner can say
                     find(shell, javax.swing.JTextArea.class, "signOutNotice").setText(Messages.load(locale).get("staff.signOut.busy"));
@@ -226,12 +223,6 @@ class SettingsRouteTest {
                 });
             }
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void oneMoreEntry(ShellPanel shell) {
-        var entries = (javax.swing.DefaultListModel<Object>) find(shell, JList.class, null).getModel();
-        entries.add(4, entries.get(1));
     }
 
     private static void assertMenuFits(ShellPanel shell, int entries, int[] size) {

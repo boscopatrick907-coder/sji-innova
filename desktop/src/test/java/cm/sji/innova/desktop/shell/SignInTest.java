@@ -120,7 +120,7 @@ class SignInTest {
         click("signInSubmit");
         waitForPage(ShellPanel.Page.MAIN);
         settle();
-        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Équipe", "Paramètres"), screens());
+        assertEquals(List.of("Accueil", "Produits", "Stock", "Ventes", "Clients", "Fournisseurs", "Équipe", "Paramètres"), screens());
         assertNotNull(edt(() -> find(shell, "addCatalogProduct")));
         assertNull(edt(() -> find(shell, "shownRecoveryCode")));
 

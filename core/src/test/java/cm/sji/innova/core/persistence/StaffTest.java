@@ -175,6 +175,9 @@ class StaffTest {
         var soap = new ProductService(new SqliteProductRepository(database)).create(shop, "Savon", 500);
         stock.receive(UUID.randomUUID(), shop, soap.id(), device, 3_000, "Delivery");
         try (var connection = database.open(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE purchase_items");
+            statement.execute("DROP TABLE purchases");
+            statement.execute("DROP TABLE suppliers");
             statement.execute("DROP TABLE debt_payments");
             statement.execute("DROP TABLE sale_payments");
             statement.execute("DROP TABLE customers");
