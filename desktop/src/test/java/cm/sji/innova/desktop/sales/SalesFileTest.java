@@ -21,10 +21,15 @@ class SalesFileTest {
 
     private SaleState sale(String receipt, String productName, String unit, long quantity,
                            long price, long subtotal, boolean voided) {
+        return sale(receipt, productName, unit, quantity, price, subtotal, voided, PaymentMethod.CASH);
+    }
+
+    private SaleState sale(String receipt, String productName, String unit, long quantity,
+                           long price, long subtotal, boolean voided, PaymentMethod method) {
         UUID saleId = UUID.randomUUID();
         SaleItem item = new SaleItem(UUID.randomUUID(), saleId, UUID.randomUUID(), "REF-1",
                 productName, unit, quantity, price, subtotal);
-        Sale sale = new Sale(saleId, SHOP, receipt, DEVICE, PaymentMethod.CASH, subtotal,
+        Sale sale = new Sale(saleId, SHOP, receipt, DEVICE, method, subtotal,
                 Instant.parse("2026-12-27T14:12:00Z"), List.of(item));
         SaleEvent created = new SaleEvent(SaleEvent.createdEventId(saleId), saleId, SHOP,
                 SaleEvent.Type.CREATED, DEVICE, null, "Sale created", sale.createdAt());
@@ -83,6 +88,15 @@ class SalesFileTest {
                 1_500, 1_000, 1_500, true)));
 
         assertTrue(csv.contains("REC-5;Annulée;Huile;1,5;litre;1000;1500"));
+    }
+
+    @Test
+    void aCreditSaleIsNotMarkedAsPaid() {
+        String credit = SalesFile.csv(List.of(sale("REC-7", "Riz", "kg", 1_000, 500, 500, false, PaymentMethod.CREDIT)));
+        String cancelled = SalesFile.csv(List.of(sale("REC-8", "Riz", "kg", 1_000, 500, 500, true, PaymentMethod.CREDIT)));
+
+        assertTrue(credit.contains("REC-7;À crédit;Riz"));
+        assertTrue(cancelled.contains("REC-8;Annulée;Riz"));
     }
 
     @Test

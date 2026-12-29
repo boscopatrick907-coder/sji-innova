@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.sales;
 
+import cm.sji.innova.core.sale.PaymentMethod;
 import cm.sji.innova.core.sale.SaleItem;
 import cm.sji.innova.core.sale.SaleState;
 import java.time.format.DateTimeFormatter;
@@ -35,7 +36,9 @@ public final class SalesFile {
             Objects.requireNonNull(state, "sale state");
             var sale = state.sale();
             String date = DATE.format(sale.createdAt().atZone(SaleHistoryFilter.SHOP_ZONE));
-            String status = state.voided() ? "Annulée" : "Payée";
+            // A credit sale is not paid when it is made; the customer's repayments are on the Customers page.
+            String status = state.voided() ? "Annulée"
+                    : sale.paymentMethod() == PaymentMethod.CREDIT ? "À crédit" : "Payée";
 
             for (SaleItem item : sale.items()) {
                 appendRow(csv, date, sale.receiptNumber(), status, safeProductName(item.productName()),
