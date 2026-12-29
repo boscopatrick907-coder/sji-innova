@@ -11,7 +11,7 @@ import java.util.Objects;
  */
 public final class BackupException extends IOException {
     public enum Reason {
-        /** A receipt, correction, cash sale or import is saved and waiting to be retried. */
+        /** A receipt, correction, sale, repayment or import is saved and waiting to be retried. */
         REQUEST_PENDING,
         /** A set-aside file has no decision covering its exact bytes yet. */
         EVIDENCE_UNRESOLVED,

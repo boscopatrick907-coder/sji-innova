@@ -22,7 +22,7 @@ sale twice or operating two disconnected copies of a shop.
 | `shop-id.txt` | Yes | The shop's identity; every record is tied to it |
 | `photos/<shop>/…` | Yes, the files the snapshot refers to | Product photos live outside the database |
 | `device-id.txt` | **No** | It names this computer, not the shop (see "Identity") |
-| Active pending requests for stock, checkout and CSV | **No: backup is blocked until reconciled** | Check under maintenance ownership; see "Saved requests" |
+| Active pending requests for stock, checkout, repayments and CSV | **No: backup is blocked until reconciled** | Check under maintenance ownership; see "Saved requests" |
 | Damaged/set-aside recovery evidence and its resolution records | Yes, in an evidence namespace; unresolved evidence blocks backup | Renaming a file does not settle its operation; never reactivate evidence on restore |
 | `*.lock`, `logs/`, `photos/.staging` | No | Belong to a running Cella only |
 
@@ -75,7 +75,7 @@ Introduce one canonical data-folder coordinator before exposing backup/restore:
    Resume only after reacquiring the ordinary shared lease, or remain blocked/exit cleanly.
 5. Hold exclusive ownership through snapshot/evidence/photo capture or the entire restore/recovery
    sequence. Take the existing operation leases in a fixed order: maintenance → stock → checkout →
-   import. Never request maintenance ownership while retaining an operation lease. Use bounded,
+   cancellation → repayment → import. Never request maintenance ownership while retaining an operation lease. Use bounded,
    cancellable acquisition and unwind every acquired resource on failure.
 6. Ordinary startup first takes its shared lease and checks the restore journal before reading shop
    identity or opening services. With no incomplete/scheduled restore, it may continue normally.
@@ -98,7 +98,7 @@ nonparticipating programs, or support live SQLite on a network share.
 1. **Enter exclusive maintenance** using the protocol above. Acquire operation leases in the agreed
    order and **then** recheck every active pending request and archived-evidence resolution. An early
    UI check is only advisory: another window could save a request before ownership is acquired.
-2. **Refuse unresolved work.** Name the receipt/correction/sale/import and its recovery screen.
+2. **Refuse unresolved work.** Name the receipt/correction/sale/repayment/import and its recovery screen.
    Check all registered recovery stores, not only one filename glob. Apply the policy below to
    damaged/set-aside evidence. No snapshot begins until these checks succeed under the same leases.
 3. **Snapshot with SQLite `VACUUM INTO`** to a new temporary file, using a dedicated connection outside

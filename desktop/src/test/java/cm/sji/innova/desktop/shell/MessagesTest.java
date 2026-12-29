@@ -31,7 +31,22 @@ class MessagesTest {
         assertEquals("Clients", french.get("shell.nav.customers"));
         for (String key : new String[] {"customers.title", "customers.totalOwed", "customers.add",
                 "customers.edit", "customers.search", "customers.history.title",
-                "customers.history.cancelled"}) {
+                "customers.history.cancelled", "customers.repayment.title", "customers.repayment.amount",
+                "customers.repayment.method", "customers.repayment.method.cash",
+                "customers.repayment.method.momo", "customers.repayment.reference",
+                "customers.repayment.review", "customers.repayment.currentDebt",
+                "customers.repayment.projectedDebt", "customers.repayment.confirm",
+                "customers.repayment.cancel", "customers.repayment.retry",
+                "customers.repayment.refreshPending", "customers.repayment.resume",
+                "customers.repayment.pendingInList", "customers.repayment.pending",
+                "customers.repayment.otherPending", "customers.repayment.pendingOtherDevice",
+                "customers.repayment.pendingOtherStaff", "customers.repayment.checking",
+                "customers.repayment.saving", "customers.repayment.success",
+                "customers.repayment.replayed", "customers.repayment.cleanupPending",
+                "customers.repayment.uncertain", "customers.repayment.recoveryError",
+                "customers.repayment.customerMissing", "customers.repayment.error.amount",
+                "customers.repayment.error.reference", "customers.repayment.error.overDebt",
+                "customers.repayment.error.review"}) {
             org.junit.jupiter.api.Assertions.assertFalse(english.get(key).isBlank(), key + " (English)");
             org.junit.jupiter.api.Assertions.assertFalse(french.get(key).isBlank(), key + " (French)");
         }
