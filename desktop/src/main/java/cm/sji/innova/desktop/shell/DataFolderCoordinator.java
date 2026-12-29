@@ -3,6 +3,7 @@ package cm.sji.innova.desktop.shell;
 import cm.sji.innova.core.persistence.DatabaseGate;
 import cm.sji.innova.core.persistence.SqliteDatabase;
 import cm.sji.innova.desktop.catalog.importing.PendingImportStore;
+import cm.sji.innova.desktop.customers.PendingRepaymentFileLease;
 import cm.sji.innova.desktop.sales.CheckoutFileLease;
 import cm.sji.innova.desktop.sales.PendingCheckoutStore;
 import cm.sji.innova.desktop.shell.FolderMaintenanceException.Reason;
@@ -226,7 +227,7 @@ public final class DataFolderCoordinator {
         }
         lock = exclusive;
 
-        // Then the operation leases, in the agreed order: stock, checkout, cancellation, import.
+        // Then operation leases in the agreed order: stock, checkout, cancellation, repayment, import.
         List<AutoCloseable> leases = new ArrayList<>();
         List<String> busy = new ArrayList<>();
         try {
@@ -240,6 +241,11 @@ public final class DataFolderCoordinator {
                 leases.add(CheckoutFileLease.acquire(location.pendingCancellationFile()));
             } catch (PendingCheckoutStore.BusyException inUse) {
                 busy.add("sales");
+            }
+            try {
+                leases.add(PendingRepaymentFileLease.acquire(location.directory().resolve("pending-repayment.properties")));
+            } catch (PendingRepaymentFileLease.PendingRepaymentStoreBusyException inUse) {
+                busy.add("repayment");
             }
             try {
                 leases.add(PendingImportStore.holdFolder(location.directory()));

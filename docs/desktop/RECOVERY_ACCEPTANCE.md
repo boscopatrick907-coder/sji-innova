@@ -1,11 +1,11 @@
 # OFF-02: recovery and integrity evidence
 
-This page shows how each OFF-02 check in the offline roadmap is proved for the four operations that
-keep a request on disk until they are sure:
+This page shows how OFF-02 checks are proved for operations that keep a request on disk until they are sure:
 
 - stock receipts;
 - stock corrections;
 - cash sales;
+- customer repayments;
 - CSV imports.
 
 Since C2, a sale cancellation follows the same rule. Its proof is in
@@ -20,7 +20,7 @@ Run only these acceptance tests and the forced-close drills with:
 ./mvnw --batch-mode --no-transfer-progress -pl core,desktop test -Dtest="*RecoveryAcceptanceTest,*ForcedCloseDrillTest" -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-## The rule all four follow
+## The rule all saved operations follow
 
 1. **Save the request first.** It holds its UUID, shop, device, product, unit, quantity and reason
    (or the sale's lines, or the import's reviewed rows).
@@ -36,6 +36,7 @@ Run only these acceptance tests and the forced-close drills with:
    - stock receipts and corrections share `.pending-stock-receipt.lock`;
    - cash sales use `pending-checkout.txt.lock`;
    - sale cancellations (C2) use `pending-cancellation.properties.lock`;
+   - customer repayments use `.pending-repayment.lock`;
    - imports use `.csv-import.lock`.
 
 ## Stock receipts and corrections
