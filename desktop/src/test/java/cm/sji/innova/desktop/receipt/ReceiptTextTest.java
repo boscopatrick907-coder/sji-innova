@@ -1,5 +1,6 @@
 package cm.sji.innova.desktop.receipt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,21 @@ class ReceiptTextTest {
         assertTrue(receipt.contains("9 000 FCFA"));
         assertTrue(receipt.contains("Merci"));
         assertWithinWidth(lines);
+    }
+
+    @Test
+    void aReceiptIsLaidOutLikeTillPaper() {
+        assertEquals(List.of(
+                "               Boutique Awa",
+                "Reçu REC-20261227-4F1C22A09B7E",
+                "27/12/2026 15:12",
+                "-".repeat(WIDTH),
+                "Riz parfumé 5 kg",
+                "  2 x 4 500                     9 000 FCFA",
+                "-".repeat(WIDTH),
+                "TOTAL                           9 000 FCFA",
+                "                  Merci"),
+                ReceiptText.lines(state("Riz parfumé 5 kg", 2_000, 4_500, 9_000, 9_000, false), "Boutique Awa", WIDTH));
     }
 
     @Test

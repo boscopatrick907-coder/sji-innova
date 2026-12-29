@@ -30,7 +30,7 @@ public final class ReceiptText {
 
         List<String> result = new ArrayList<>();
         if (state.voided()) addWrapped(result, "*** ANNULÉE ***", width);
-        addWrapped(result, shopName.strip(), width);
+        addCentered(result, shopName.strip(), width);
         addWrapped(result, "Reçu " + state.sale().receiptNumber(), width);
         addWrapped(result, DATE.format(state.sale().createdAt()), width);
         result.add("-".repeat(width));
@@ -39,13 +39,11 @@ public final class ReceiptText {
             addWrapped(result, item.productName(), width);
             String quantity = formatQuantity(item.quantityMilli());
             String detail = "  " + quantity + " x " + money(item.unitPrice());
-            addWrapped(result, detail, width);
-            addRightAligned(result, money(item.subtotal()) + " FCFA", width);
+            addBothEnds(result, detail, money(item.subtotal()) + " FCFA", width);
         }
 
         result.add("-".repeat(width));
-        addWrapped(result, "TOTAL", width);
-        addRightAligned(result, money(state.sale().totalAmount()) + " FCFA", width);
+        addBothEnds(result, "TOTAL", money(state.sale().totalAmount()) + " FCFA", width);
         addCentered(result, "Merci", width);
         return List.copyOf(result);
     }
@@ -69,6 +67,17 @@ public final class ReceiptText {
         }
         int left = (width - text.length()) / 2;
         lines.add(" ".repeat(left) + text);
+    }
+
+    /** Puts the amount at the right of the same line, or on the next line when both do not fit. */
+    private static void addBothEnds(List<String> lines, String left, String right, int width) {
+        int gap = width - left.length() - right.length();
+        if (gap >= 1) {
+            lines.add(left + " ".repeat(gap) + right);
+        } else {
+            addWrapped(lines, left, width);
+            addRightAligned(lines, right, width);
+        }
     }
 
     private static void addRightAligned(List<String> lines, String text, int width) {
