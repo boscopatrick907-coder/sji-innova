@@ -82,7 +82,8 @@ It runs on ordinary Windows computers, needs no server, reads local files and wo
 
 **Why SQLite and not MySQL?**
 SQLite is one file inside the app: nothing to install or administer, and it is safe during power cuts. MySQL is a server;
-it suits the future cloud part, where many shops connect.
+it suits the future cloud part, where many shops connect. A separate module, [`mysql`](../backend/MYSQL.md),
+copies a shop to MySQL 8 for reports. It is a copy, not a synchronization.
 
 **What if two people sell the last item at the same time?**
 `BEGIN IMMEDIATE` lets one write at a time. The second sale then sees that stock is zero and is refused.
@@ -134,6 +135,8 @@ If you do not know: *"I am not sure. I would look in this file"*, and open it. T
 | Hash | A one-way fingerprint: you can check a PIN but not read it back |
 
 ## The demo (4 minutes)
+
+This is the short version. The defense now has 10 minutes for it: follow [the final plan](FINAL_PLAN.md).
 
 Use [the demo shop](DEMO_SHOP.md), never a real one. **Turn off Wi-Fi in front of the jury first.**
 
