@@ -92,6 +92,9 @@ class ProductArchiveTest {
     @Test void versionNineShopUpgradesWithEveryProductStillOnSale() throws Exception {
         try (var connection = database.open(); var statement = connection.createStatement()) {
             statement.execute("ALTER TABLE products DROP COLUMN archived_at");
+            statement.execute("DROP TABLE purchase_items");
+            statement.execute("DROP TABLE purchases");
+            statement.execute("DROP TABLE suppliers");
             statement.execute("DROP TABLE debt_payments");
             statement.execute("DROP TABLE sale_payments");
             statement.execute("DROP TABLE customers");

@@ -46,7 +46,7 @@ class CustomersShellIntegrationTest {
         assertEquals("Nadia M.", ownerContext.customers().edit(customer, "Nadia M.", null).name());
     }
 
-    @Test void ownerClientsRouteShowsSevenVisibleEntriesAt960By600() throws Exception {
+    @Test void ownerClientsRouteShowsEightVisibleEntriesAt960By600() throws Exception {
         AppContext shop = AppContextLoader.load(new LocalAppData(directory.resolve("shop")));
         StaffMember owner = new SqliteStaffDirectory(new SqliteDatabase(shop.location().databaseFile()))
                 .createOwner(shop.shopId(), "Awa", "4826").owner();
@@ -61,7 +61,7 @@ class CustomersShellIntegrationTest {
             layoutChildren(shell);
             JList<?> navigation = find(shell, JList.class);
             assertNotNull(navigation);
-            assertEquals(7, navigation.getModel().getSize());
+            assertEquals(8, navigation.getModel().getSize());
             assertTrue(java.util.stream.IntStream.range(0, navigation.getModel().getSize())
                     .mapToObj(index -> navigation.getModel().getElementAt(index).toString())
                     .anyMatch("Clients"::equals));

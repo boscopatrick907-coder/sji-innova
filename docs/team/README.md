@@ -32,7 +32,7 @@ J. Pascal   J1 receipt text ────────► J2 file for Excel ──
 | Handoff | Waits for | Why |
 | --- | --- | --- |
 | C3 | W1 merged | The checkout needs Willy's `Payment` type |
-| P3 | C1 and W1 merged | C1 changes the same page; W1 takes database version 12 before Patrick takes 13 |
+| P3 | C1 and W1 merged | C1 changes the same page; W1 takes database version 12 before Patrick takes the next one |
 | P1 | J1 merged | Patrick draws the lines that `ReceiptText` returns |
 | W3 | W2 merged | Repayments live on the customer page |
 | W4 | C3 merged | Totals need real credit sales to check |
@@ -59,7 +59,7 @@ C1, W1–W3 or rehearsal. A smaller demo that works beats a larger one that fail
 ## Shared rules
 
 1. Start every shard from the latest `main` on a new branch. Never force-push, never work on `main`.
-2. **Database versions are reserved.** `main` is at 11. Willy takes **12** (credit). Patrick takes **13** (shop name).
+2. **Database versions are reserved.** Credit is **12** and suppliers are **13**. Patrick takes **14** (shop name).
    Nobody else changes the database. If yours is ready first, wait or agree to swap.
 3. Files several people touch: `messages_fr.properties`, `messages_en.properties`, `ShellPanel.java`. Add your
    lines in one block at the end, and pull `main` before you push.

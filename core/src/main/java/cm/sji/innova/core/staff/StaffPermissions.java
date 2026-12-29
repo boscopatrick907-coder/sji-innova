@@ -5,6 +5,7 @@ import cm.sji.innova.core.product.Product;
 import cm.sji.innova.core.product.ProductRepository;
 import cm.sji.innova.core.sale.*;
 import cm.sji.innova.core.stock.*;
+import cm.sji.innova.core.supplier.*;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +14,7 @@ import java.util.UUID;
 /**
  * What a signed-in person may do, applied below the screens: a hidden button is a convenience, this is the
  * rule. The owner may do everything. A cashier sells, reads products and stock without buying prices, and
- * receives deliveries.
+ * receives deliveries. Suppliers and purchases are the owner's.
  */
 public final class StaffPermissions {
     private StaffPermissions() { }
@@ -141,6 +142,36 @@ public final class StaffPermissions {
                     throw new IllegalArgumentException("A repayment must name the person who is signed in");
                 }
                 return all.recordRepayment(payment);
+            }
+        };
+    }
+
+    /** Only the owner: suppliers show buying prices, which a cashier never sees. */
+    public static SupplierRepository suppliers(SupplierRepository all, StaffMember member) {
+        return new SupplierRepository() {
+            private void allowed(UUID shopId) {
+                sameShop(member, shopId);
+                ownerOnly(member, "manage suppliers");
+            }
+            @Override public Supplier insert(Supplier supplier) throws SQLException {
+                allowed(supplier.shopId());
+                return all.insert(supplier);
+            }
+            @Override public Supplier update(Supplier original, Supplier edited) throws SQLException {
+                allowed(original.shopId());
+                return all.update(original, edited);
+            }
+            @Override public List<SupplierSummary> list(UUID shopId) throws SQLException {
+                allowed(shopId);
+                return all.list(shopId);
+            }
+            @Override public Purchase record(PurchaseRequest request) throws SQLException {
+                allowed(request.shopId());
+                return all.record(request);
+            }
+            @Override public List<Purchase> purchases(UUID shopId, UUID supplierId) throws SQLException {
+                allowed(shopId);
+                return all.purchases(shopId, supplierId);
             }
         };
     }
