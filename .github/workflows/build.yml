@@ -36,8 +36,17 @@ jobs:
             if ($attempt -lt 3) { Start-Sleep -Seconds 10 }
           }
           exit 1
+      - name: Start MySQL for the copy tests (Linux)
+        if: runner.os != 'Windows'
+        run: |
+          sudo systemctl start mysql
+          mysql -h127.0.0.1 -uroot -proot -e "SELECT VERSION()"
       - name: Build and test (Linux)
         if: runner.os != 'Windows'
+        env:
+          CELLA_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/cella_test?createDatabaseIfNotExist=true
+          CELLA_TEST_MYSQL_USER: root
+          CELLA_TEST_MYSQL_PASSWORD: root
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Build and test (Windows)
         if: runner.os == 'Windows'

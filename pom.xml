@@ -5,7 +5,7 @@
   <artifactId>innova-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
-  <modules><module>core</module><module>desktop</module></modules>
+  <modules><module>core</module><module>desktop</module><module>mysql</module></modules>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
