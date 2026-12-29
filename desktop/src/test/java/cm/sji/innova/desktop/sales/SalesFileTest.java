@@ -64,7 +64,7 @@ class SalesFileTest {
         String csv = SalesFile.csv(List.of(sale("REC-3", "Riz; \"Premium\"", "kg",
                 1_000, 2_000, 2_000, false)));
 
-        assertTrue(csv.contains("\"Riz; \"\"Premium\"\"\",1;kg;2000;2000"));
+        assertTrue(csv.contains("\"Riz; \"\"Premium\"\"\";1;kg;2000;2000"));
     }
 
     @Test
