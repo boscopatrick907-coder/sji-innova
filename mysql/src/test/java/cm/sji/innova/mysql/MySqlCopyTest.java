@@ -7,6 +7,7 @@ import cm.sji.innova.core.persistence.*;
 import cm.sji.innova.core.product.ProductService;
 import cm.sji.innova.core.sale.*;
 import cm.sji.innova.core.stock.StockService;
+import cm.sji.innova.core.supplier.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -48,6 +49,9 @@ class MySqlCopyTest {
         sell("REC-CREDIT", new Payment.Credit(debtor));
         customers.recordRepayment(UUID.randomUUID(), shop, debtor, 1_000, PaymentMethod.CASH, null, device, person);
         UUID mistake = sell("REC-VOID", new Payment.Cash());
+        SupplierService suppliers = new SupplierService(new SqliteSupplierRepository(db, person));
+        suppliers.buy(UUID.randomUUID(), shop, suppliers.create(shop, "Grossiste Mballa", "699124580").id(), device,
+                "FACT-0458", List.of(new PurchaseLine(rice, 2_000, 3_900)));
         sales.voidSale(UUID.randomUUID(), shop, mistake, device, person, "Erreur de quantité");
     }
 
@@ -67,7 +71,12 @@ class MySqlCopyTest {
             assertEquals(1, copied.get("sale_void_items"));
             assertEquals(1, copied.get("audit_log"));
             assertEquals("Riz parfumé 5 kg", text(mysql, "SELECT name FROM products WHERE shop_id = '" + shop + "'"));
-            assertEquals("7000", text(mysql, "SELECT current_stock_milli FROM products WHERE id = '" + rice + "'"));
+            assertEquals("9000", text(mysql, "SELECT current_stock_milli FROM products WHERE id = '" + rice + "'"));
+            assertEquals(1, copied.get("purchases"));
+            assertEquals("Grossiste Mballa 7800 delivery", text(mysql, """
+                    SELECT CONCAT(f.name, ' ', p.total_amount, ' ', m.type) FROM purchases p
+                    JOIN suppliers f ON f.id = p.supplier_id JOIN purchase_items i ON i.purchase_id = p.id
+                    JOIN stock_movements m ON m.id = i.movement_id WHERE p.shop_id = '%s'""".formatted(shop)));
             // The debt, calculated by MySQL with a join, is the debt that Cella shows.
             assertEquals(String.valueOf(customers.balance(shop, debtor)), text(mysql, """
                     SELECT SUM(s.total_amount) - (SELECT SUM(amount) FROM debt_payments WHERE customer_id = p.customer_id)
@@ -128,7 +137,7 @@ class MySqlCopyTest {
         for (String create : MySqlCopy.statements()) {
             assertFalse(create.contains("pin_hash") || create.contains("recovery_hash"), create);
         }
-        assertEquals(13, MySqlCopy.statements().size());
+        assertEquals(16, MySqlCopy.statements().size());
     }
 
     private Map<String, Integer> copy(Connection mysql) throws Exception {

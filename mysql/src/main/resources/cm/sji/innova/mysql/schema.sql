@@ -158,6 +158,48 @@ CREATE TABLE IF NOT EXISTS debt_payments (
     CONSTRAINT debt_payments_customer FOREIGN KEY (shop_id, customer_id) REFERENCES customers (shop_id, id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
+CREATE TABLE IF NOT EXISTS suppliers (
+    id         CHAR(36)     NOT NULL PRIMARY KEY,
+    shop_id    CHAR(36)     NOT NULL,
+    name       VARCHAR(255) NOT NULL,
+    phone      VARCHAR(100),
+    created_at DATETIME(6)  NOT NULL,
+    updated_at DATETIME(6)  NOT NULL,
+    version    INT          NOT NULL CHECK (version >= 1),
+    UNIQUE KEY suppliers_shop_id_id (shop_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchases (
+    id           CHAR(36)    NOT NULL PRIMARY KEY,
+    shop_id      CHAR(36)    NOT NULL,
+    supplier_id  CHAR(36)    NOT NULL,
+    reference    VARCHAR(255),
+    total_amount BIGINT      NOT NULL CHECK (total_amount >= 0),
+    device_id    CHAR(36)    NOT NULL,
+    performed_by VARCHAR(255),
+    created_at   DATETIME(6) NOT NULL,
+    UNIQUE KEY purchases_shop_id_id (shop_id, id),
+    CONSTRAINT purchases_supplier FOREIGN KEY (shop_id, supplier_id) REFERENCES suppliers (shop_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchase_items (
+    purchase_id       CHAR(36)     NOT NULL,
+    line              INT          NOT NULL CHECK (line >= 1),
+    shop_id           CHAR(36)     NOT NULL,
+    product_id        CHAR(36)     NOT NULL,
+    product_reference VARCHAR(100),
+    product_name      VARCHAR(255) NOT NULL,
+    unit              VARCHAR(10)  NOT NULL,
+    quantity_milli    BIGINT       NOT NULL CHECK (quantity_milli > 0),
+    unit_cost         BIGINT       NOT NULL CHECK (unit_cost >= 0),
+    subtotal          BIGINT       NOT NULL CHECK (subtotal >= 0),
+    movement_id       CHAR(36)     NOT NULL UNIQUE,
+    PRIMARY KEY (purchase_id, line),
+    CONSTRAINT purchase_items_purchase FOREIGN KEY (shop_id, purchase_id) REFERENCES purchases (shop_id, id),
+    CONSTRAINT purchase_items_product FOREIGN KEY (shop_id, product_id) REFERENCES products (shop_id, id),
+    CONSTRAINT purchase_items_movement FOREIGN KEY (movement_id) REFERENCES stock_movements (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id           CHAR(36)     NOT NULL PRIMARY KEY,
     shop_id      CHAR(36)     NOT NULL,

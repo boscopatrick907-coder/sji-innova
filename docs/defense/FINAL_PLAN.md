@@ -4,9 +4,9 @@ Proposed on 29 December 2026. **Last day for code: 30 December.** The team chang
 
 ## Decide today, together
 
-- [ ] **MySQL:** merge [the copy to MySQL](../backend/MYSQL.md)? It adds a module and leaves the SQLite code as it is.
+- [x] **MySQL:** [the copy to MySQL](../backend/MYSQL.md) is a separate module and leaves the SQLite code as it is.
 - [ ] **Lecturer:** ask the two questions below and write the answers here.
-- [ ] **Suppliers, purchasing, stock transfers:** say that they are not built. One day is too short to build and test them.
+- [x] **Suppliers and purchases** are built. **Stock transfers** are not: this version manages one shop.
 
 > Hello, we have two questions about our project. 1) MySQL is required. Our program uses SQLite on the shop's computer,
 > because it must work without internet, and it can copy the shop to MySQL. Is that accepted? 2) We used AI coding agents
@@ -16,8 +16,8 @@ Proposed on 29 December 2026. **Last day for code: 30 December.** The team chang
 
 | Who | By 30 December (code) | By 4 January (documents) |
 | --- | --- | --- |
-| Jean Pascal | **J1**, the receipt text, from their own account | User manual |
-| Willy | W3, repayments, only if it is tested in time | Database diagram at version 12, and the MySQL tables |
+| Jean Pascal | **J1** and **J2**, from their own account | User manual |
+| Willy | W3, repayments (done) | Database diagram at version 13, and the MySQL tables |
 | Charles | [The Windows test](windows-test.md) on the latest installer | Developer manual: build, modules, tests, how to add a page |
 | Patrick | Decisions, merges, the lecturer's answers | Report, slides, demo shop, video of the demo |
 
@@ -50,7 +50,7 @@ Use [the demo shop](DEMO_SHOP.md), never a real one. Turn off Wi-Fi in front of 
 | 1 | As the owner: the dashboard and the products to buy again |
 | 1 | Cancel a sale with a reason; the stock comes back |
 | 1 | Back up to a USB key |
-| 1 | Copy the shop to MySQL and run one query *(only if the team merged it; MySQL already started)* |
+| 1 | Copy the shop to MySQL and run one query *(MySQL already started)* |
 
 Show the dashboard **before** the credit sale if W4 is not merged: it still counts credit as money received.
 Keep a recorded video ready. If something fails, play it and continue.
@@ -61,4 +61,4 @@ Keep a recorded video ready. If something fails, play it and continue.
   synchronization."
 - **AI:** "We used AI coding agents for part of the code, and the Git history shows it. We can explain how it works."
   Then open a file. Each person must be able to do this for their part.
-- **Not built:** suppliers, purchasing, stock transfers, the online part. Deliveries are recorded with a reference.
+- **Not built:** stock transfers between shops, the online part, printing a receipt, debts to suppliers.

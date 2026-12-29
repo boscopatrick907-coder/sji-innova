@@ -57,6 +57,11 @@ public final class MySqlCopy {
                     "sale_item_id, void_event_id, shop_id, sale_id, product_id, stock_movement_id, quantity_milli"),
             new Table("debt_payments", BY_SHOP,
                     "id, shop_id, customer_id, amount, method, momo_reference, device_id, performed_by, created_at"),
+            new Table("suppliers", BY_SHOP, "id, shop_id, name, phone, created_at, updated_at, version"),
+            new Table("purchases", BY_SHOP,
+                    "id, shop_id, supplier_id, reference, total_amount, device_id, performed_by, created_at"),
+            new Table("purchase_items", BY_SHOP, "purchase_id, line, shop_id, product_id, product_reference, product_name, "
+                    + "unit, quantity_milli, unit_cost, subtotal, movement_id"),
             new Table("audit_log", BY_SHOP, "id, shop_id, device_id, performed_by, action, target_table, target_id, "
                     + "event_id, reason, old_value, new_value, created_at"));
 
@@ -148,7 +153,8 @@ public final class MySqlCopy {
         for (String total : List.of("SELECT COALESCE(SUM(total_amount), 0) FROM sales WHERE shop_id = ?",
                 "SELECT COALESCE(SUM(current_stock_milli), 0) FROM products WHERE shop_id = ?",
                 "SELECT COALESCE(SUM(quantity_milli), 0) FROM stock_movements WHERE shop_id = ?",
-                "SELECT COALESCE(SUM(amount), 0) FROM debt_payments WHERE shop_id = ?")) {
+                "SELECT COALESCE(SUM(amount), 0) FROM debt_payments WHERE shop_id = ?",
+                "SELECT COALESCE(SUM(total_amount), 0) FROM purchases WHERE shop_id = ?")) {
             same(total, number(shop, total, shopId), number(mysql, total, shopId));
         }
     }

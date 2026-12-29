@@ -10,7 +10,7 @@ installing a database. The `mysql` module copies a shop to **MySQL 8** for readi
 - It is a copy, **not a synchronization**: changes made in MySQL never come back to the shop.
 - PIN codes and the recovery code are never copied. Photos and the import history are not copied either.
 
-Tables: [schema.sql](../../mysql/src/main/resources/cm/sji/innova/mysql/schema.sql) (13 tables, with primary keys,
+Tables: [schema.sql](../../mysql/src/main/resources/cm/sji/innova/mysql/schema.sql) (16 tables, with primary keys,
 foreign keys and checks). Code: `MySqlCopy`. Tests: `MySqlCopyTest`.
 
 ## Use it
@@ -59,6 +59,14 @@ SELECT c.name,
                  WHERE p.customer_id = c.id AND v.id IS NULL), 0)
      - COALESCE((SELECT SUM(d.amount) FROM debt_payments d WHERE d.customer_id = c.id), 0) AS debt
 FROM customers c ORDER BY debt DESC;
+```
+
+What was bought from each supplier:
+
+```sql
+SELECT f.name, COUNT(p.id) AS purchases, COALESCE(SUM(p.total_amount), 0) AS total
+FROM suppliers f LEFT JOIN purchases p ON p.supplier_id = f.id
+GROUP BY f.id, f.name ORDER BY total DESC;
 ```
 
 Products to buy again:
