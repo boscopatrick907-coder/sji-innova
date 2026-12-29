@@ -149,7 +149,16 @@ Cliquer sur *Ouvrir le client* pour consulter ses ventes à crédit.
 
 ![Un client](images/client.png)
 
-Pour le moment, l'enregistrement des remboursements n'est pas encore disponible dans cette version. Il est donc possible de consulter les dettes, mais pas encore de saisir un remboursement directement dans Cella. Il faut garder le suivi des remboursements à part jusqu'à ce que cette fonction soit ajoutée.
+Pour enregistrer un remboursement :
+
+1. Ouvrir le client, puis saisir le montant reçu.
+2. Choisir *Espèces* ou *Mobile Money*. Pour Mobile Money, saisir aussi la référence du SMS.
+3. Cliquer sur *Vérifier*. Cella montre la dette actuelle et le solde restant.
+4. Cliquer sur *Confirmer le remboursement*.
+
+![Enregistrer un remboursement](images/remboursement.png)
+
+Cella refuse un montant plus grand que la dette. Si l'enregistrement est interrompu, utiliser *Réessayer le remboursement enregistré* : il ne sera pas compté deux fois.
 
 ## 10. Les fournisseurs et les achats
 
@@ -226,6 +235,5 @@ Dans cette version, certaines fonctions ne sont pas encore disponibles :
 - Imprimer un reçu directement depuis l'application.
 - Transférer du stock entre deux boutiques.
 - Consulter et gérer la boutique depuis un téléphone.
-- Enregistrer les remboursements des clients directement dans Cella.
 
 Cette liste doit être vérifiée une dernière fois avant la présentation, car elle peut évoluer avec les prochaines mises à jour.

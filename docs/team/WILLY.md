@@ -6,7 +6,7 @@ Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details
 
 - [x] **W1** Customer credit in the core
 - [x] **W2** Customers page
-- [ ] **W3** Repayments
+- [x] **W3** Repayments
 - [ ] **W4** Dashboard totals *(wait for Charles's C3)*
 - [ ] **P4** Final test and rehearsals, with everyone
 - [ ] Prepare slides 6 and 9

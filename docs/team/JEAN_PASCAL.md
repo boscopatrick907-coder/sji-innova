@@ -5,8 +5,8 @@
 Only code, done with a coding agent. Do them in this order. Change `[ ]` to `[x]` when one is merged. Details are below.
 
 - [ ] **Today:** send your GitHub username to Patrick
-- [ ] **J1** The text of a receipt — start now, **Patrick is waiting for this**
-- [ ] **J2** Turn the sales into a file that Excel opens
+- [x] **J1** The text of a receipt — start now, **Patrick is waiting for this**
+- [x] **J2** Turn the sales into a file that Excel opens
 - [ ] **J3** The button *Exporter* in the sales history *(after J2)*
 - [ ] **P4** Final test and rehearsals, with everyone
 - [ ] Prepare slides 2 and 10
