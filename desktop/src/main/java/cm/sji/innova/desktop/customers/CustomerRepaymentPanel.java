@@ -200,6 +200,9 @@ final class CustomerRepaymentPanel extends JPanel {
     }
 
     private void buildConfirmationRows() {
+        for (JLabel value : new JLabel[] {beforeValue, amountValue, afterValue, methodValue}) {
+            value.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 0, 8));
+        }
         GridBagConstraints cell = new GridBagConstraints();
         cell.gridx = 0;
         cell.gridy = 0;
@@ -336,7 +339,10 @@ final class CustomerRepaymentPanel extends JPanel {
                 reviewButton.setEnabled(true);
                 try {
                     long debtBefore = get();
-                    if (requestedAmount > debtBefore) {
+                    if (!customer.id().equals(customerId)) {
+                        // Another customer was opened meanwhile: never show this request on their page.
+                        setMessage("", FeedbackStrip.Tone.INFO);
+                    } else if (requestedAmount > debtBefore) {
                         setMessage(text("customers.repayment.error.overDebt"), FeedbackStrip.Tone.ERROR);
                         onSaved.run();
                     } else {
@@ -450,7 +456,7 @@ final class CustomerRepaymentPanel extends JPanel {
                         case REFUSED_CLEANUP_PENDING -> {
                             pending = request;
                             showPendingSummary();
-                            setMessage(text("customers.repayment.cleanupPending"), FeedbackStrip.Tone.WARNING);
+                            setMessage(text("customers.repayment.error.overDebt"), FeedbackStrip.Tone.WARNING);
                         }
                         case CONFLICT -> {
                             pending = result.existing();

@@ -317,6 +317,23 @@ class CustomerRepaymentTest {
         });
     }
 
+    @Test void aDebtCheckThatEndsAfterAnotherCustomerIsOpenedIsDropped() throws Exception {
+        CustomersPanel panel = createPanel(owner, pendingStore(), english);
+        openCustomer(panel, "Awa");
+        CustomerRepaymentPanel repayment = panel.repaymentPanel();
+        edt(() -> {
+            repayment.amountField().setText("500");
+            repayment.reviewButton().doClick();
+            repayment.showCustomer(musa, 1_000);
+        });
+        await(repayment.operationCompletion());
+        edt(() -> {
+            assertFalse(repayment.confirmationPanel().isVisible());
+            assertFalse(repayment.confirmButton().isVisible());
+            assertTrue(repayment.reviewButton().isEnabled());
+        });
+    }
+
     @Test void damagedPendingFileIsPreservedAndReportedInListAndDetail() throws Exception {
         FilePendingRepaymentStore store = pendingStore();
         byte[] bytes = "format=1\noperationId=broken\n".getBytes(StandardCharsets.UTF_8);
