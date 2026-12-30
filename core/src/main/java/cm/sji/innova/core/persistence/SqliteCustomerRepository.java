@@ -139,7 +139,42 @@ public final class SqliteCustomerRepository implements CustomerRepository {
         }
         return List.copyOf(entries);
     }
+@Override
+public List<DebtPayment> listRepayments(UUID shopId) throws SQLException {
+    Objects.requireNonNull(shopId, "shopId");
 
+    List<DebtPayment> payments = new ArrayList<>();
+
+    try (var connection = database.open();
+         var query = connection.prepareStatement("""
+                 SELECT id, shop_id, customer_id, amount, method,
+                        momo_reference, device_id, performed_by, created_at
+                 FROM debt_payments
+                 WHERE shop_id = ?
+                 ORDER BY created_at DESC, id DESC
+                 """)) {
+
+        query.setString(1, shopId.toString());
+
+        try (var rows = query.executeQuery()) {
+            while (rows.next()) {
+                payments.add(new DebtPayment(
+                        UUID.fromString(rows.getString("id")),
+                        UUID.fromString(rows.getString("shop_id")),
+                        UUID.fromString(rows.getString("customer_id")),
+                        rows.getLong("amount"),
+                        PaymentMethod.fromCode(rows.getString("method")),
+                        rows.getString("momo_reference"),
+                        UUID.fromString(rows.getString("device_id")),
+                        UUID.fromString(rows.getString("performed_by")),
+                        Instant.parse(rows.getString("created_at"))
+                ));
+            }
+        }
+    }
+
+    return List.copyOf(payments);
+}
     @Override public RepaymentResult recordRepayment(DebtPayment payment) throws SQLException {
         Objects.requireNonNull(payment, "payment");
         try (Connection connection = database.open(); Statement statement = connection.createStatement()) {
