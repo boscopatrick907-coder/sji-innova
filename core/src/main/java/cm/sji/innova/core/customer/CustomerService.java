@@ -54,4 +54,8 @@ public final class CustomerService {
                 Objects.requireNonNull(performedBy, "performedBy"), Instant.now());
         return repository.recordRepayment(payment);
     }
+    public List<DebtPayment> listRepayments(UUID shopId) throws SQLException {
+    return repository.listRepayments(
+            Objects.requireNonNull(shopId, "shopId"));
+}
 }

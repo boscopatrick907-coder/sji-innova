@@ -1,3 +1,4 @@
+
 package cm.sji.innova.desktop.shell;
 
 import java.util.ListResourceBundle;
@@ -67,6 +68,7 @@ public final class FallbackMessages extends ListResourceBundle {
             {"shell.tagline", "Shop management"},
             {"shell.nav.stock", "Stock"},
             {"shell.nav.customers", "Customers"},
+
             {"customers.title", "Customers"},
             {"customers.totalOwed", "Total owed"},
             {"customers.totalLoading", "Calculating..."},
@@ -143,6 +145,35 @@ public final class FallbackMessages extends ListResourceBundle {
             {"customers.repayment.error.reference", "Enter the Mobile Money reference."},
             {"customers.repayment.error.overDebt", "The repayment amount is greater than the customer's current debt."},
             {"customers.repayment.error.review", "The current debt could not be checked. Try again."},
+
+            // Dashboard
+            {"dashboard.title", "Dashboard"},
+            {"dashboard.subtitle", "An overview of your shop"},
+            {"dashboard.policy", "Received money · Douala dates"},
+            {"dashboard.revenue", "Received revenue"},
+            {"dashboard.receivedNote", "Cash, Mobile Money and repayments"},
+            {"dashboard.credit", "Credit sales"},
+            {"dashboard.creditNote", "Sold on credit, not received"},
+            {"dashboard.average", "Average paid sale"},
+            {"dashboard.averageNote", "Cash and Mobile Money sales only"},
+            {"dashboard.low", "Low stock"},
+            {"dashboard.lowNote", "Products that need replenishment"},
+            {"dashboard.updated", "Updated"},
+            {"dashboard.trend", "Money received by day"},
+            {"dashboard.noSales", "No received money in this period."},
+            {"dashboard.top", "Top products · total sales value"},
+            {"dashboard.sale", "Sales"},
+            {"dashboard.today", "Today"},
+            {"dashboard.sevenDays", "Last 7 days"},
+            {"dashboard.month", "This month"},
+            {"dashboard.period", "Period"},
+            {"dashboard.loading", "Loading dashboard..."},
+            {"dashboard.unavailable", "Dashboard unavailable"},
+            {"dashboard.error", "Dashboard data could not be loaded. Try again."},
+            {"dashboard.voids", "Cancelled sales"},
+            {"dashboard.replenish", "Replenish"},
+            {"dashboard.stock", "Stock"},
+            {"dashboard.stockGood", "Stock levels look good."}
         };
     }
 }
