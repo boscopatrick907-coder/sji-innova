@@ -207,6 +207,9 @@ class CustomerCreditTest {
                                             quantity_milli, unit_price, subtotal)
                     VALUES ('%s', '%s', '%s', '%s', 'Riz', 'piece', 1000, 900, 900)
                     """.formatted(UUID.randomUUID(), legacyCreditSale, rice.id(), rice.reference()));
+            statement.execute("DROP TABLE purchase_items");
+            statement.execute("DROP TABLE purchases");
+            statement.execute("DROP TABLE suppliers");
             statement.execute("DROP TABLE debt_payments");
             statement.execute("DROP TABLE sale_payments");
             statement.execute("DROP TABLE customers");
@@ -255,6 +258,9 @@ class CustomerCreditTest {
         sales.makeCashSale(legacySale, shop, device, "MIGRATION-ROLLBACK",
                 List.of(new SaleItemRequest(rice.id(), 1_000, null)));
         try (var connection = database.open(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE purchase_items");
+            statement.execute("DROP TABLE purchases");
+            statement.execute("DROP TABLE suppliers");
             statement.execute("DROP TABLE debt_payments");
             statement.execute("DROP TABLE sale_payments");
             statement.execute("DROP TABLE customers");

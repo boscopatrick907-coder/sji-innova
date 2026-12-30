@@ -4,10 +4,12 @@ import cm.sji.innova.core.product.ProductService;
 import cm.sji.innova.core.customer.CustomerService;
 import cm.sji.innova.core.persistence.SqliteCustomerRepository;
 import cm.sji.innova.core.persistence.SqliteDatabase;
+import cm.sji.innova.core.persistence.SqliteSupplierRepository;
 import cm.sji.innova.core.sale.SaleService;
 import cm.sji.innova.core.staff.StaffMember;
 import cm.sji.innova.core.staff.StaffPermissions;
 import cm.sji.innova.core.stock.StockService;
+import cm.sji.innova.core.supplier.SupplierService;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -48,6 +50,12 @@ public record AppContext(LocalAppData location, UUID shopId, UUID deviceId,
 
     /** False for a cashier. It only decides what screens offer; the services themselves refuse the rest. */
     public boolean canManage() { return user == null || user.isOwner(); }
+
+    /** Suppliers and purchases of this shop, limited to what {@code user} may do. Making it reads nothing. */
+    public SupplierService suppliers() {
+        var repository = new SqliteSupplierRepository(new SqliteDatabase(location.databaseFile()), user == null ? null : user.id());
+        return new SupplierService(user == null ? repository : StaffPermissions.suppliers(repository, user));
+    }
 
     private static CustomerService customerService(LocalAppData location, StaffMember user) {
         var repository = new SqliteCustomerRepository(new SqliteDatabase(location.databaseFile()));
