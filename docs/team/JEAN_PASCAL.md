@@ -9,7 +9,7 @@ Only code, done with a coding agent. Do them in this order. Change `[ ]` to `[x]
 - [x] **J2** Turn the sales into a file that Excel opens
 - [ ] **J3** The button *Exporter* in the sales history *(after J2)*
 - [ ] **P4** Final test and rehearsals, with everyone
-- [ ] Prepare slides 2 and 10
+- [ ] Prepare slides 2 to 4
 
 Updated 27 December 2026. This replaces the earlier version: the demo products are done, so you have only code now.
 Read [the team plan](README.md) first.
@@ -92,7 +92,7 @@ that works is better than a big one that is late.
 
 ## What you defend
 
-You present **slide 2 (the problem)** and **slide 10 (how we check it)**, and you work the computer during the demo. For
+You present **slides 2 to 4 (the problem)**, and you work the computer during the demo. For
 slide 2, read the interview notes the team collects.
 
 Be able to explain without your AI:

@@ -2,56 +2,81 @@ classDiagram
     direction LR
     class ProductService {
         create(...) Product
+        update(...) Product
+        archive(shopId, productId) void
         list(shopId) List
-    }
-    class StockService {
-        receive(...) StockResult
-        adjust(...) StockResult
-        current(shopId, productId) StockLevel
-        list(shopId) List
-        history(shopId, productId) List
-        setMinimum(...) StockLevel
-    }
-    class SaleService {
-        makeCashSale(...) SaleResult
-        getSale(shopId, saleId) Optional
-        listSales(shopId) List
     }
     class ProductRepository {
         <<interface>>
-        insert(product) void
-        findByShop(shopId) List
+    }
+    class SqliteProductRepository
+    ProductService --> ProductRepository
+    ProductRepository <|.. SqliteProductRepository
+    SqliteProductRepository --> SqliteDatabase
+    StaffPermissions ..> ProductRepository : wraps
+    class StockService {
+        receive(...) StockResult
+        adjust(...) StockResult
+        setMinimum(...) StockLevel
+        history(shopId, productId) List
     }
     class StockRepository {
         <<interface>>
-        record(movement) StockResult
-        current(...) StockLevel
-        list(shopId) List
-        history(...) List
-        setMinimum(...) StockLevel
+    }
+    class SqliteStockRepository
+    StockService --> StockRepository
+    StockRepository <|.. SqliteStockRepository
+    SqliteStockRepository --> SqliteDatabase
+    StaffPermissions ..> StockRepository : wraps
+    class SaleService {
+        makeSale(...) SaleResult
+        voidSale(...) VoidSaleResult
+        listSaleStates(shopId) List
     }
     class SaleRepository {
         <<interface>>
-        recordSale(sale) SaleResult
-        findById(...) Optional
-        listByShop(shopId) List
     }
-    class SqliteProductRepository
-    class SqliteStockRepository
     class SqliteSaleRepository
+    SaleService --> SaleRepository
+    SaleRepository <|.. SqliteSaleRepository
+    SqliteSaleRepository --> SqliteDatabase
+    StaffPermissions ..> SaleRepository : wraps
+    class CustomerService {
+        create(...) Customer
+        balance(shopId, customerId) long
+        recordRepayment(...) RepaymentResult
+    }
+    class CustomerRepository {
+        <<interface>>
+    }
+    class SqliteCustomerRepository
+    CustomerService --> CustomerRepository
+    CustomerRepository <|.. SqliteCustomerRepository
+    SqliteCustomerRepository --> SqliteDatabase
+    StaffPermissions ..> CustomerRepository : wraps
+    class SupplierService {
+        create(...) Supplier
+        buy(...) Purchase
+        purchases(shopId, supplierId) List
+    }
+    class SupplierRepository {
+        <<interface>>
+    }
+    class SqliteSupplierRepository
+    SupplierService --> SupplierRepository
+    SupplierRepository <|.. SqliteSupplierRepository
+    SqliteSupplierRepository --> SqliteDatabase
+    StaffPermissions ..> SupplierRepository : wraps
+    SaleService --> ProductRepository : reads prices
     class SqliteDatabase {
-        Path file
-        SCHEMA_VERSION = 4
+        SCHEMA_VERSION = 13
         open() Connection
         initialize() void
     }
-    ProductService --> ProductRepository : injected
-    StockService --> StockRepository : injected
-    SaleService --> SaleRepository : injected
-    SaleService --> ProductRepository : reads catalog
-    ProductRepository <|.. SqliteProductRepository
-    StockRepository <|.. SqliteStockRepository
-    SaleRepository <|.. SqliteSaleRepository
-    SqliteProductRepository --> SqliteDatabase
-    SqliteStockRepository --> SqliteDatabase
-    SqliteSaleRepository --> SqliteDatabase
+    class StaffPermissions {
+        products(all, member)
+        stock(all, member)
+        sales(all, member)
+        customers(all, member)
+        suppliers(all, member)
+    }

@@ -56,8 +56,8 @@ You also give Jean Pascal access to the repository today, merge pull requests, k
 - [ ] Each of the four does [the Windows test](../defense/windows-test.md) on the final version.
 - [ ] Do [the USB checklist](../desktop/USB_CHECKLIST.md) once on real Windows, with a disposable shop.
 - [ ] Make [the demo shop](../defense/DEMO_SHOP.md) again. Add a few photos, and 3 customers with debts after W3.
-- [ ] Update the slides: edit `docs/defense/presentation.html`, open it in Chrome or Edge, print to PDF with background
-      graphics on. Move finished work from slide 11 to slide 4 and update the test count.
+- [x] Update the slides. To change one: edit `docs/defense/presentation.html`, open it in Chrome or Edge, print to PDF
+      with background graphics on.
 - [ ] Record a 3-minute video of the demo, in case the laptop fails.
 - [ ] Rehearse five times with a timer. In two of them, someone interrupts with questions.
 - [ ] Ask one real shop owner to try it. One true sentence from them is stronger than any slide.

@@ -153,7 +153,7 @@ public final class FallbackMessages extends ListResourceBundle {
             {"dashboard.revenue", "Received revenue"},
             {"dashboard.receivedNote", "Cash, Mobile Money and repayments"},
             {"dashboard.credit", "Credit sales"},
-            {"dashboard.creditNote", "Sold on credit, not received"},
+            {"dashboard.creditNote", "Total sold on credit"},
             {"dashboard.average", "Average paid sale"},
             {"dashboard.averageNote", "Cash and Mobile Money sales only"},
             {"dashboard.low", "Low stock"},

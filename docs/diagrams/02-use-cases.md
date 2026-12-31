@@ -1,20 +1,12 @@
 # UML use-case diagram
 
-**Scope:** target MVP actors/workflows with current backend status labelled.
-Snapshot: main `5ff771a`, 29 October 2026.
+**Scope:** what the cashier and the owner do in Cella. Snapshot: `main`, 31 December 2026, database version 13.
 
-A use case describes what a person wants to accomplish, rather than which Java
-method runs. The person icon is an actor; the oval is a goal. The system boundary
-shows which goals belong to Cella. An `include` relationship means the included
-behavior is required by that use case.
+![Cella use cases](images/02-use-cases.svg)
 
-![Cella UML use-case diagram](images/02-use-cases.svg)
+A person is an actor, and an oval is a goal. The hollow arrow from the owner to the cashier means that the owner can do
+everything the cashier does. A dashed `include` arrow means "always does this too": a sale always updates the stock.
 
-This is genuine UML use-case notation, supplied as editable PlantUML because
-GitHub Mermaid has no native use-case-diagram type. GitHub can display the SVG
-without plugins. Owner/cashier assignments are proposed workflow responsibilities,
-not proof that permissions are implemented. Final permission rules need team
-agreement. Customer WhatsApp access is restricted to availability/price; owner
-WhatsApp is a later Should extension and is not required by this diagram.
+Everyone signs in with a PIN first. The rights are checked in `StaffPermissions`: see [SIGN_IN.md](../desktop/SIGN_IN.md).
 
-[PlantUML source](sources/02-use-cases.puml) · [SVG image](images/02-use-cases.svg) · [Diagram index](README.md)
+[SVG image](images/02-use-cases.svg), also on slide 5 of [the presentation](../defense/presentation.html) · [Diagram index](README.md)

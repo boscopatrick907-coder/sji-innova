@@ -1,24 +1,13 @@
-flowchart TB
-    subgraph Local["Shop computer — local / offline"]
-        UI["CURRENT: Swing + FlatLaf entry point<br/>Product/stock/sales screens still planned"]
-        Tools["CURRENT: demo tools and integration tests"]
-        Services["CURRENT: ProductService<br/>StockService · SaleService"]
-        Repos["CURRENT: JDBC repositories"]
-        DB[("CURRENT: SQLite schema v4")]
-        UI -. "planned screen wiring" .-> Services
-        Tools --> Services
-        Services --> Repos --> DB
-        Sync["PLANNED: background sync client"]
-        Services -. "future events" .-> Sync
+flowchart LR
+    subgraph PC["The shop's computer, without internet"]
+        UI["desktop<br/>Swing and FlatLaf screens"]
+        SV["core: services<br/>products, stock, sales,<br/>customers, suppliers"]
+        PM["core: StaffPermissions<br/>owner or cashier"]
+        RP["core: Sqlite repositories<br/>the only SQL"]
+        DB[("SQLite<br/>cella.db, version 13")]
+        CP["mysql<br/>copy program, run by hand"]
+        UI --> SV --> PM --> RP --> DB
+        DB -. "read-only" .-> CP
     end
-    subgraph Cloud["Planned cloud components"]
-        API["Spring Boot API<br/>authentication + shop isolation"]
-        MySQL[(MySQL)]
-        API --> MySQL
-    end
-    Sync -. "authenticated HTTPS + retry" .-> API
-    PWA["PLANNED: owner PWA"] -. "owner-scoped access" .-> API
-    N8N["PLANNED: n8n workflows"] -. "restricted API access" .-> API
-    WA["PLANNED: WhatsApp"] -.-> N8N
-    classDef future fill:#fff4d6,stroke:#a77017,stroke-dasharray:5 5
-    class Sync,API,MySQL,PWA,N8N,WA future
+    MY[("MySQL 8<br/>copy for reports")]
+    CP --> MY

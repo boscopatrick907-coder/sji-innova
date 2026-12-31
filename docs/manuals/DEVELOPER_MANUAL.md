@@ -667,5 +667,5 @@ I break the code on purpose. The test must become red.
 | Backup and restore | [BACKUP.md](../desktop/BACKUP.md), [RESTORE.md](../desktop/RESTORE.md) |
 | The suppliers and the purchases | [SUPPLIERS.md](../backend/SUPPLIERS.md) |
 | The copy to MySQL | [MYSQL.md](../backend/MYSQL.md) |
-| The diagrams | [Diagrams](../diagrams/README.md). They were made in October 2026, and the database has changed since |
+| The diagrams | [Diagrams](../diagrams/README.md), redrawn from the code on 31 December 2026 |
 | Prepare the demo shop | [DEMO_SHOP.md](../defense/DEMO_SHOP.md) |

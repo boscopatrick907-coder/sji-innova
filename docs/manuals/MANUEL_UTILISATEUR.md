@@ -184,10 +184,11 @@ Il faut utiliser *Nouvel achat* lorsqu'on veut garder les détails d'une command
 
 L'accueil donne un aperçu rapide de l'activité de la boutique.
 
-- **Ventes** : le montant des ventes enregistrées pendant la période affichée.
-- **Panier moyen** : le montant moyen dépensé par vente. Il aide à voir combien un client dépense en moyenne.
+- **Ventes encaissées** : l'argent reçu pendant la période affichée : espèces, Mobile Money et remboursements des clients.
+- **Ventes à crédit** : le total vendu à crédit pendant la période. Pour savoir ce que les clients doivent encore, ouvrir la page *Clients*.
+- **Panier moyen encaissé** : le montant moyen d'une vente payée en espèces ou par Mobile Money.
 - **Stock à surveiller** : les produits dont la quantité approche du seuil défini.
-- **Produits à réapprovisionner** : les articles qu'il serait utile de commander ou de recevoir bientôt.
+- **À réapprovisionner** : les articles qu'il serait utile de commander ou de recevoir bientôt.
 
 Ces chiffres servent à prendre rapidement la température de la boutique. Pour les détails d'une opération, il faut ouvrir la page correspondante.
 

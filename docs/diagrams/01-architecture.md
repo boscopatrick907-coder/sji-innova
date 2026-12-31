@@ -1,36 +1,27 @@
 # Application architecture
 
-**Scope:** Implemented foundation + clearly marked planned components. Snapshot: main `5ff771a`, 29 October 2026.
-
-Boxes marked CURRENT are in the repository. Dashed connections describe future integration, not running services.
+**Scope:** The three modules and where the data is. Snapshot: `main`, 31 December 2026, database version 13.
 
 ```mermaid
-flowchart TB
-    subgraph Local["Shop computer — local / offline"]
-        UI["CURRENT: Swing + FlatLaf entry point<br/>Product/stock/sales screens still planned"]
-        Tools["CURRENT: demo tools and integration tests"]
-        Services["CURRENT: ProductService<br/>StockService · SaleService"]
-        Repos["CURRENT: JDBC repositories"]
-        DB[("CURRENT: SQLite schema v4")]
-        UI -. "planned screen wiring" .-> Services
-        Tools --> Services
-        Services --> Repos --> DB
-        Sync["PLANNED: background sync client"]
-        Services -. "future events" .-> Sync
+flowchart LR
+    subgraph PC["The shop's computer, without internet"]
+        UI["desktop<br/>Swing and FlatLaf screens"]
+        SV["core: services<br/>products, stock, sales,<br/>customers, suppliers"]
+        PM["core: StaffPermissions<br/>owner or cashier"]
+        RP["core: Sqlite repositories<br/>the only SQL"]
+        DB[("SQLite<br/>cella.db, version 13")]
+        CP["mysql<br/>copy program, run by hand"]
+        UI --> SV --> PM --> RP --> DB
+        DB -. "read-only" .-> CP
     end
-    subgraph Cloud["Planned cloud components"]
-        API["Spring Boot API<br/>authentication + shop isolation"]
-        MySQL[(MySQL)]
-        API --> MySQL
-    end
-    Sync -. "authenticated HTTPS + retry" .-> API
-    PWA["PLANNED: owner PWA"] -. "owner-scoped access" .-> API
-    N8N["PLANNED: n8n workflows"] -. "restricted API access" .-> API
-    WA["PLANNED: WhatsApp"] -.-> N8N
-    classDef future fill:#fff4d6,stroke:#a77017,stroke-dasharray:5 5
-    class Sync,API,MySQL,PWA,N8N,WA future
+    MY[("MySQL 8<br/>copy for reports")]
+    CP --> MY
 ```
 
-The desktop entry point exists, but it is still a placeholder window. Core services execute locally; they are not separate network servers. SQLite JDBC is bundled with the application. MySQL is a future cloud store, not a replacement for the offline database.
+A screen never talks to the database. It asks a service, `StaffPermissions` checks the person, and a repository runs the
+SQL. Everything on the left works without internet.
+
+The `mysql` program is separate. It copies the shop when someone runs it, and nothing comes back: see
+[MYSQL.md](../backend/MYSQL.md). An online part, a phone page and a WhatsApp assistant are ideas for later, not code.
 
 [SVG image](images/01-architecture.svg) · [Editable Mermaid source](sources/01-architecture.mmd) · [Diagram index](README.md)
