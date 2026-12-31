@@ -1,59 +1,14 @@
 # UML domain class diagram
 
-**Scope:** Current Java records (selected fields). Snapshot: main `5ff771a`, 29 October 2026.
-
-A class/record describes information the application passes around. Composition means an object contains other objects; it does not automatically imply a database foreign key.
+**Scope:** The main Java records, with selected fields. Snapshot: `main`, 31 December 2026, database version 13.
 
 ```mermaid
 classDiagram
-    direction TB
-    class Product {
+    direction LR
+    class SaleState {
         <<record>>
-        UUID id
-        UUID shopId
-        String name
-        long unitPrice
-        Long costPrice
-        String modelReference
-        String category
-        String unit
-        Map specifications
-        Instant createdAt
-        Instant updatedAt
-        long version
-    }
-    class StockMovement {
-        <<record>>
-        UUID id
-        UUID shopId
-        UUID productId
-        UUID deviceId
-        Type type
-        long quantityMilli
-        String reason
-        Instant createdAt
-        sameOperation(other) boolean
-    }
-    class MovementType {
-        <<enumeration>>
-        DELIVERY
-        ADJUSTMENT
-        SALE
-        VOID
-    }
-    class StockLevel {
-        <<record>>
-        UUID shopId
-        UUID productId
-        String productName
-        String unit
-        long quantityMilli
-        long minimumMilli
-        lowStock() boolean
-    }
-    class StockResult {
-        <<record>>
-        boolean replayed
+        SaleStatus status
+        voided() boolean
     }
     class Sale {
         <<record>>
@@ -67,43 +22,108 @@ classDiagram
     }
     class SaleItem {
         <<record>>
-        UUID id
-        UUID saleId
-        UUID productId
+        String productReference
         String productName
         String unit
         long quantityMilli
         long unitPrice
         long subtotal
     }
-    class SaleItemRequest {
+    class SaleEvent {
+        <<record>>
+        Type type
+        UUID performedBy
+        String reason
+        Instant createdAt
+    }
+    class Payment {
+        <<interface>>
+        method() PaymentMethod
+    }
+    class Cash
+    class Momo {
+        String reference
+    }
+    class Credit {
+        UUID customerId
+    }
+    class Customer {
+        <<record>>
+        UUID id
+        String name
+        String phone
+    }
+    class DebtPayment {
+        <<record>>
+        UUID customerId
+        long amount
+        PaymentMethod method
+        String momoReference
+    }
+    class Product {
+        <<record>>
+        UUID id
+        String reference
+        String name
+        long unitPrice
+        Long costPrice
+        String unit
+    }
+    class StockMovement {
+        <<record>>
+        UUID productId
+        Type type
+        long quantityMilli
+        String reason
+    }
+    class Supplier {
+        <<record>>
+        UUID id
+        String name
+        String phone
+    }
+    class Purchase {
+        <<record>>
+        UUID supplierId
+        String reference
+        long total
+    }
+    class PurchaseItem {
         <<record>>
         UUID productId
         long quantityMilli
-        Long customUnitPrice
+        long unitCost
+        long subtotal
     }
-    class SaleResult {
+    class StaffMember {
         <<record>>
-        boolean replayed
+        String name
+        Role role
+        boolean active
     }
-    class PaymentMethod {
-        <<enumeration>>
-        CASH
-        MOMO
-        CREDIT
-    }
-    StockMovement --> MovementType : type
-    StockResult *-- "1" StockMovement : movement
-    StockResult *-- "1" StockLevel : stock
-    Sale *-- "1..*" SaleItem : items
-    Sale --> PaymentMethod : paymentMethod
-    SaleResult *-- "1" Sale : sale
-    StockMovement ..> Product : productId
-    StockLevel ..> Product : productId
+    SaleState *-- "1" Sale
+    SaleState *-- "1..*" SaleEvent
+    Sale *-- "1..*" SaleItem
+    Sale --> "1" Payment : paid by
+    Payment <|.. Cash
+    Payment <|.. Momo
+    Payment <|.. Credit
+    Credit ..> Customer : customerId
+    DebtPayment ..> Customer : customerId
     SaleItem ..> Product : productId
-    SaleItemRequest ..> Product : productId
+    StockMovement ..> Product : productId
+    Purchase *-- "1..*" PurchaseItem
+    Purchase ..> Supplier : supplierId
+    PurchaseItem ..> Product : productId
+    SaleEvent ..> StaffMember : performedBy
 ```
 
-`MovementType` is the nested Java enum `StockMovement.Type`; the diagram gives it a unique display name. `unitPrice` means **selling price** and nullable `costPrice` means **buying price**. Cash checkout is implemented; enum values MOMO/CREDIT and movement type VOID do not establish completed payment/void services. Product specifications are a Map in Java and a separate table in SQLite. Cached stock is exposed by StockLevel, not by the Product record. Quantities are thousandths; prices are whole FCFA.
+- A filled diamond means "is made of": a sale has at least one line. A hollow triangle means "is a kind of": cash, Mobile
+  Money and credit are three kinds of `Payment`.
+- A dashed arrow means "keeps the ID of". `SaleItem` also copies the product's name and price, so an old sale stays
+  correct when the product changes.
+- "Paid by" is stored in its own table, `sale_payments`, and read with `SaleService.getPayment`. It is not a field of `Sale`.
+- `PurchaseItem` is `Purchase.Item` in the code.
+- Money is whole FCFA. `quantityMilli` is thousandths: 1.5 kg is 1500.
 
 [SVG image](images/03-domain-classes.svg) · [Editable Mermaid source](sources/03-domain-classes.mmd) · [Diagram index](README.md)

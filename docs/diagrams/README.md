@@ -1,79 +1,31 @@
 # Cella UML and database diagrams
 
-These diagrams are documentation, not new application features. They are based
-on **main `5ff771a`**, assessed **29 October 2026**, with actual database metadata
-checked against an empty schema-v4 database initialized by the Java code.
-No shop data, credentials or live database files are included.
+Snapshot: `main`, 31 December 2026, database version 13. They were read from the code and from a real shop's database. The slides use a shorter version of 01, 02, 03, 06
+and 07.
 
-## Pick the diagram you need
-
-| Diagram | What it explains | Scope |
-|---|---|---|
-| [Application architecture](01-architecture.md) | Where desktop/core/database and future cloud fit | Implemented foundation + clearly marked planned components |
-| [UML use-case diagram](02-use-cases.md) | What each kind of user should be able to do | Target workflow; backend status labelled |
-| [UML domain class diagram](03-domain-classes.md) | Information carried by the existing Java records | Current Java records (selected fields) |
-| [UML service and repository class diagram](04-services-repositories.md) | Which service calls which storage interface | Current code; signatures shortened for readability |
-| [UML sequence: receive stock](05-stock-sequence.md) | How a receipt safely changes stock | Current receipt behavior |
-| [UML sequence: offline cash sale](06-sale-sequence.md) | How cash checkout saves a sale and reduces stock | Current cash checkout, including known limitations |
-| [Database ER diagram: actual SQLite schema v4](07-database-current.md) | The five real tables and their enforced relationships | Implemented physical database |
-| [Database ER diagram: proposed full MVP](08-database-target.md) | Future shops/users/customers/debts/events design | PLANNED logical model, not an implemented schema or migration |
-
-## How to view and share
-
-- Open any `.md` page on GitHub: Mermaid diagrams render inline.
-- The UML use-case page embeds its SVG. Click any SVG for a standalone image.
-- Download an SVG from `images/` for a report, slide or browser. SVG stays sharp
-  when resized. Use browser print/save PDF if a PDF copy is needed.
-- Edit `.mmd` files for Mermaid or `.puml` for PlantUML. Keep the corresponding
-  Markdown diagram and exported image in sync; GitHub does not regenerate images.
+| Diagram | What it explains |
+| --- | --- |
+| [Architecture](01-architecture.md) | The modules `desktop`, `core` and `mysql`, and where the data is |
+| [Use cases](02-use-cases.md) | What the cashier and the owner can do |
+| [Domain classes](03-domain-classes.md) | The main objects: sale, payment, customer, product, purchase |
+| [Services and repositories](04-services-repositories.md) | Which class calls which, and where rights are checked |
+| [Sequence: receive stock](05-stock-sequence.md) | How a delivery changes the stock |
+| [Sequence: a sale](06-sale-sequence.md) | From the button to the disk, and after a power cut |
+| [Database](07-database-current.md) | The 20 tables and their links |
+| [October idea for a bigger database](08-database-target.md) | History only. It was not built |
 
 ## Read the notation
 
-- **UML class diagram:** records/classes and their associations. Dashed arrows
-  indicate dependencies; a hollow triangle means interface implementation.
-- **UML sequence diagram:** messages ordered from top to bottom; `alt` means
-  alternative behavior and `loop` repeats for each item.
-- **ER diagram:** database tables and relationships. `PK` is primary key and
-  `FK` is foreign key. The crow's foot means “many”; a circle allows zero.
-- **Current vs target:** the current ER diagram is physical schema v4. The target
-  ER diagram is a proposed logical MVP design, not an existing MySQL database.
+- **Class diagram:** a filled diamond is "made of", a hollow triangle is "a kind of", a dashed arrow is "uses".
+- **Sequence diagram:** read from top to bottom. `alt` shows different endings, and `loop` repeats.
+- **Database diagram:** `PK` is the primary key, `FK` a link to another table, and the crow's foot means "many".
 
-## Boundaries and known gaps
+## Change one
 
-Product/stock/cash-sale services exist; desktop forms, customer/debt storage,
-login/permissions, backups, sync, cloud API, PWA and WhatsApp workflows are not
-implemented in this snapshot. Payment enum values do not prove complete credit
-or Mobile Money behavior. Schema v4 has no sale_events table or sale-to-movement
-foreign key. The sale retry/detail-comparison and fractional-FCFA rounding issues
-identified during review remain open in this snapshot. Diagrams do not hide them.
-
-Sources: [project README](../../README.md), [current master](../../SJI_INNOVA_PROJECT.md),
-[revised v0.3 plan](../../SJI_INNOVA_PROJECT_v03.md), [stock guide](../backend/STOCK.md),
-[sales guide](../backend/SALES.md), and `core/src/main/java/cm/sji/innova/core/`.
-Where project documents differ, code determines the current diagram; future
-scope comes from confirmed master decisions and the revised v0.3 event model.
-
-## Regenerate exported images
-
-Authoring tools used: Mermaid engine 11.17.2 (installed with Mermaid CLI 11.12.0)
-and PlantUML 1.2025.10. They are
-optional documentation tools, not Java application dependencies. Do not modify
-application Maven manifests just to render documentation.
-
-With Mermaid CLI installed separately:
+GitHub draws the Mermaid diagrams in the pages. Change the page **and** its file in `sources/`, then make the image again:
 
 ```sh
-mmdc -i docs/diagrams/sources/07-database-current.mmd -o docs/diagrams/images/07-database-current.svg -b white
+npx -p @mermaid-js/mermaid-cli mmdc -i docs/diagrams/sources/07-database-current.mmd -o docs/diagrams/images/07-database-current.svg -b white
 ```
 
-Repeat for other `.mmd` files. A compatible Chromium browser is required by the
-renderer. For the use-case diagram, with PlantUML downloaded separately:
-
-```sh
-java -jar /path/to/plantuml.jar -tsvg docs/diagrams/sources/02-use-cases.puml
-```
-
-PlantUML writes next to its source by default; move the resulting SVG into
-`images/`. Recheck actual schema/relationships and update the snapshot reference
-when features change. The SQL snapshot in `database/schema-v4.sql` documents an
-empty schema; always use Java migrations to upgrade existing user databases.
+The use-case image is an SVG file, edited directly.

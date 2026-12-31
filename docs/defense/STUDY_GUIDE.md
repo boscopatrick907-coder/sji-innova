@@ -3,18 +3,36 @@
 You do not need to know every line. You need to explain **what Cella does, five important ideas, and why we chose
 them**, and open the right file when asked. Slides: [Cella_presentation.pdf](Cella_presentation.pdf).
 
-This guide describes the version with logins and cancelling, 27 December 2026. When a shard merges, update the matching answer.
+This guide describes the version of 31 December 2026.
 
 ## Who masters what
 
 | | Presents | Must know best | Files to open and explain |
 | --- | --- | --- | --- |
-| **Patrick** | Slides 1, 3, 4, 7, 11, 12; talks during the demo | Architecture, choices, what is missing | `DesktopApplication`, `AppContextLoader`, `ShellPanel` |
-| **Charles** | Slides 5, 8 | A sale from click to disk; crashes; cancelling | `Checkout`, `SaleService`, `SqliteSaleRepository` |
-| **Willy** | Slides 6, 9 | Database, stock, permissions, debts | `SqliteDatabase`, `SqliteStockRepository`, `StaffPermissions` |
-| **Jean Pascal** | Slides 2, 10; works the computer in the demo | The shop owner's problem; how we test; the receipt | `ReceiptText` and `SalesFile` (J1, J2), `windows-test.md` |
+| **Patrick** | Slides 12 and 13; talks during the demo | Architecture, choices, what is missing | `DesktopApplication`, `AppContextLoader`, `ShellPanel` |
+| **Charles** | Slides 5 to 7 (UML) | A sale from click to disk; crashes; cancelling | `Checkout`, `SaleService`, `SqliteSaleRepository` |
+| **Willy** | Slides 8 to 11 (database and Java) | Database, stock, permissions, debts | `SqliteDatabase`, `SqliteStockRepository`, `StaffPermissions` |
+| **Jean Pascal** | Slides 1 to 4 (the problem); works the computer in the demo | The shop owner's problem; how we test; the receipt | `ReceiptText` and `SalesFile` (J1, J2), `windows-test.md` |
 
 Everyone must be able to answer the questions marked ★, whoever is asked.
+
+## What to say on each slide
+
+Say it in your own words. Do not read the slide.
+
+| Slide | The idea | Be ready to answer |
+| --- | --- | --- |
+| 2 | One true story from a shop, then the three questions | Which shop owner told you this? |
+| 3 | Each tool solves a part, and leaves a gap | Why not simply use Excel? |
+| 4 | Show the money, the credit and the products to buy | Why is credit separate from the money received? |
+| 5 | The owner can do all that the cashier does, and more | Where is a right checked? In `StaffPermissions` |
+| 6 | A sale is made of lines; a payment is cash, Mobile Money or credit | Why does a line copy the product's name and price? |
+| 7 | Read it from top to bottom, then show the two endings | What if two people sell the last item? |
+| 8 | A screen never touches the database | Why two modules? |
+| 9 | Start from `sales`, follow the links | What is a foreign key? Why is a debt not stored? |
+| 10 | Everything between `BEGIN` and `COMMIT` is kept, or nothing | What does the same ID change after a power cut? |
+| 11 | Explain `LEFT JOIN` and `v.id IS NULL`: without cancelled sales | Why is it a copy and not a synchronization? |
+| 13 | Say what is not done before the jury asks | Show one file and explain it |
 
 ## Learn it in 5 sessions
 
@@ -29,7 +47,7 @@ stop when I can explain it alone."*
 
 ## The five ideas
 
-### 1. Two modules: rules and screens
+### 1. Rules and screens are separate
 `core` holds the rules and the database. `desktop` holds the windows. A screen asks a **service** (for example
 `SaleService`), and the service asks a **repository** (for example `SqliteSaleRepository`), the only place with SQL.
 **Why:** rules can be tested without a window, and a future web version can reuse `core`.
@@ -65,8 +83,9 @@ Many small shops use paper or memory for stock, sales and debts, and internet an
 works without internet and survives power cuts. *(Add one true example from a shop owner you interviewed.)*
 
 **★ What is finished and what is not?**
-Finished: products, stock, sales in cash, by Mobile Money and on credit, their cancellation, history, dashboard, logins,
-backup and restore, installer. In progress: the customers page, repayments, printing. Not started: cloud, phone dashboard, WhatsApp. *(Update this line.)*
+Finished: products, stock, sales in cash, by Mobile Money and on credit, cancelling, history, customers and repayments,
+suppliers and purchases, dashboard, logins, backup and restore, the copy to MySQL, the installer. Not finished: printing a
+receipt and the button to export to Excel. Not started: transfers between shops, the online part, a phone page, WhatsApp.
 
 **★ Did AI write your code?**
 Be honest. "We used AI coding agents for much of the code. We chose the problem, the rules and the priorities, divided
@@ -98,11 +117,11 @@ five wrong tries mean waiting. It does **not** protect the file from someone who
 need a Windows password and disk encryption.
 
 **How do you know it works?**
-570 automatic tests at this version; 3 of them cannot run on our Linux machine. Each change is built on Windows and
+657 automatic tests at this version. On Windows, 2 are skipped because they need a MySQL server. Each change is built on Windows and
 Linux. *(Say what you tested by hand on Windows, and only that.)*
 
 **What is a migration?**
-A step that upgrades an old shop's database when Cella gains a feature. Logins are version 11. It runs inside a
+A step that upgrades an old shop's database when Cella gains a feature. Logins are version 11, and suppliers are version 13. It runs inside a
 transaction, so a failed upgrade leaves the old data. An older Cella refuses a newer file instead of damaging it.
 
 **Is Mobile Money connected to MTN or Orange?**
@@ -148,5 +167,4 @@ Use [the demo shop](DEMO_SHOP.md), never a real one. **Turn off Wi-Fi in front o
 6. Make a backup to a USB key. (30 s)
 7. Finish on the dashboard and say what comes next. (20 s)
 
-When W3 is merged, add: sell on credit and record a repayment. Shorten steps 3 and 6 to keep the time.
 If something fails, say "let me show you the recording" and play the video. Do not debug in front of the jury.

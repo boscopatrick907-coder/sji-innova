@@ -1,12 +1,12 @@
 # UML sequence: receive stock
 
-**Scope:** Current receipt behavior. Snapshot: main `5ff771a`, 29 October 2026.
+**Scope:** Current receipt behavior. Snapshot: `main`, 31 December 2026, database version 13.
 
-This shows the order of messages when receiving 10 pieces. The caller can currently be a demo/test; the stock screen is still planned.
+This shows the order of messages when receiving 10 pieces on the Stock page.
 
 ```mermaid
 sequenceDiagram
-    actor Caller as Caller (future stock screen)
+    actor Caller as Stock page
     participant Service as StockService
     participant Repo as SqliteStockRepository
     participant DB as SQLite
@@ -37,6 +37,6 @@ sequenceDiagram
     end
 ```
 
-10000 stored units = 10 pieces. The operation ID must be reused only for a retry of the same request. Replay returns **current** stock, which may include later movements. Validation is shared between the record/service and repository; errors can occur before the transaction starts. Shop filtering is not yet user authentication. Return arrows to Caller are simplified: results propagate through the service.
+10000 stored units = 10 pieces. The operation ID must be reused only for a retry of the same request. Replay returns **current** stock, which may include later movements. Validation is shared between the record/service and repository; errors can occur before the transaction starts. `StaffPermissions` lets a cashier receive a delivery, but not correct the stock. Return arrows to Caller are simplified: results propagate through the service.
 
 [SVG image](images/05-stock-sequence.svg) · [Editable Mermaid source](sources/05-stock-sequence.mmd) · [Diagram index](README.md)

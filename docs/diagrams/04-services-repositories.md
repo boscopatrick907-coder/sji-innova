@@ -1,69 +1,94 @@
 # UML service and repository class diagram
 
-**Scope:** Current code; signatures shortened for readability. Snapshot: main `5ff771a`, 29 October 2026.
-
-Services are the entry points for business operations. Repository interfaces describe storage operations; the SQLite classes implement them.
+**Scope:** Who calls whom. Methods are shortened. Snapshot: `main`, 31 December 2026, database version 13.
 
 ```mermaid
 classDiagram
     direction LR
     class ProductService {
         create(...) Product
+        update(...) Product
+        archive(shopId, productId) void
         list(shopId) List
-    }
-    class StockService {
-        receive(...) StockResult
-        adjust(...) StockResult
-        current(shopId, productId) StockLevel
-        list(shopId) List
-        history(shopId, productId) List
-        setMinimum(...) StockLevel
-    }
-    class SaleService {
-        makeCashSale(...) SaleResult
-        getSale(shopId, saleId) Optional
-        listSales(shopId) List
     }
     class ProductRepository {
         <<interface>>
-        insert(product) void
-        findByShop(shopId) List
+    }
+    class SqliteProductRepository
+    ProductService --> ProductRepository
+    ProductRepository <|.. SqliteProductRepository
+    SqliteProductRepository --> SqliteDatabase
+    StaffPermissions ..> ProductRepository : wraps
+    class StockService {
+        receive(...) StockResult
+        adjust(...) StockResult
+        setMinimum(...) StockLevel
+        history(shopId, productId) List
     }
     class StockRepository {
         <<interface>>
-        record(movement) StockResult
-        current(...) StockLevel
-        list(shopId) List
-        history(...) List
-        setMinimum(...) StockLevel
+    }
+    class SqliteStockRepository
+    StockService --> StockRepository
+    StockRepository <|.. SqliteStockRepository
+    SqliteStockRepository --> SqliteDatabase
+    StaffPermissions ..> StockRepository : wraps
+    class SaleService {
+        makeSale(...) SaleResult
+        voidSale(...) VoidSaleResult
+        listSaleStates(shopId) List
     }
     class SaleRepository {
         <<interface>>
-        recordSale(sale) SaleResult
-        findById(...) Optional
-        listByShop(shopId) List
     }
-    class SqliteProductRepository
-    class SqliteStockRepository
     class SqliteSaleRepository
+    SaleService --> SaleRepository
+    SaleRepository <|.. SqliteSaleRepository
+    SqliteSaleRepository --> SqliteDatabase
+    StaffPermissions ..> SaleRepository : wraps
+    class CustomerService {
+        create(...) Customer
+        balance(shopId, customerId) long
+        recordRepayment(...) RepaymentResult
+    }
+    class CustomerRepository {
+        <<interface>>
+    }
+    class SqliteCustomerRepository
+    CustomerService --> CustomerRepository
+    CustomerRepository <|.. SqliteCustomerRepository
+    SqliteCustomerRepository --> SqliteDatabase
+    StaffPermissions ..> CustomerRepository : wraps
+    class SupplierService {
+        create(...) Supplier
+        buy(...) Purchase
+        purchases(shopId, supplierId) List
+    }
+    class SupplierRepository {
+        <<interface>>
+    }
+    class SqliteSupplierRepository
+    SupplierService --> SupplierRepository
+    SupplierRepository <|.. SqliteSupplierRepository
+    SqliteSupplierRepository --> SqliteDatabase
+    StaffPermissions ..> SupplierRepository : wraps
+    SaleService --> ProductRepository : reads prices
     class SqliteDatabase {
-        Path file
-        SCHEMA_VERSION = 4
+        SCHEMA_VERSION = 13
         open() Connection
         initialize() void
     }
-    ProductService --> ProductRepository : injected
-    StockService --> StockRepository : injected
-    SaleService --> SaleRepository : injected
-    SaleService --> ProductRepository : reads catalog
-    ProductRepository <|.. SqliteProductRepository
-    StockRepository <|.. SqliteStockRepository
-    SaleRepository <|.. SqliteSaleRepository
-    SqliteProductRepository --> SqliteDatabase
-    SqliteStockRepository --> SqliteDatabase
-    SqliteSaleRepository --> SqliteDatabase
+    class StaffPermissions {
+        products(all, member)
+        stock(all, member)
+        sales(all, member)
+        customers(all, member)
+        suppliers(all, member)
+    }
 ```
 
-Cash sales reduce stock inside SqliteSaleRepository’s own transaction. They do **not** commit a sale and then call StockService as a separate operation. Desktop code should inject these services and run database work off Swing’s Event Dispatch Thread. Full signatures are in the source and [stock](../backend/STOCK.md)/[sales](../backend/SALES.md) guides.
+A service depends on an **interface**, not on SQLite, so a rule can be tested with another repository.
+`StaffPermissions` gives back the same interface with checks around it: a cashier who tries to cancel a sale is refused
+there, even if a screen forgot to hide the button. A purchase and a sale change the stock inside their own transaction.
 
 [SVG image](images/04-services-repositories.svg) · [Editable Mermaid source](sources/04-services-repositories.mmd) · [Diagram index](README.md)

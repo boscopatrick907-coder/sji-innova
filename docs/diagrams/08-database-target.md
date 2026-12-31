@@ -1,5 +1,7 @@
 # Database ER diagram: proposed full MVP
 
+**An October idea, kept for history. It is not the database of Cella: see [the current one](07-database-current.md).**
+
 **Scope:** PLANNED logical model, not an implemented schema or migration. Snapshot: main `5ff771a`, 29 October 2026.
 
 This conceptual view extends the current product/specification model with the future features in the revised plan. Fields are selected examples, not complete SQL definitions. Review the design with Emmanuel before implementation.

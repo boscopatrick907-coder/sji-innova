@@ -7,9 +7,9 @@ Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details
 - [x] **W1** Customer credit in the core
 - [x] **W2** Customers page
 - [x] **W3** Repayments
-- [ ] **W4** Dashboard totals *(wait for Charles's C3)*
+- [x] **W4** Dashboard totals
 - [ ] **P4** Final test and rehearsals, with everyone
-- [ ] Prepare slides 6 and 9
+- [ ] Prepare slides 8 to 11
 
 Updated 26 December 2026. Read [the team plan](README.md) first. Your stock work is merged; thank you. This brief
 replaces the earlier ones, which stay in Git history.

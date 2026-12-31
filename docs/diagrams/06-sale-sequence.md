@@ -1,46 +1,48 @@
-# UML sequence: offline cash sale
+# UML sequence: a sale
 
-**Scope:** Current cash checkout, including known limitations. Snapshot: main `5ff771a`, 29 October 2026.
-
-This sequence follows the implemented transaction order. It does not invent a sale-event table or a printed/PDF receipt feature.
+**Scope:** One sale, from the button to the disk. Snapshot: `main`, 31 December 2026, database version 13.
 
 ```mermaid
 sequenceDiagram
-    actor Caller as Caller (future checkout screen)
+    actor Cashier
+    participant Panel as SalesPanel
+    participant Checkout
     participant Service as SaleService
-    participant Products as ProductRepository
+    participant Rights as StaffPermissions
     participant Repo as SqliteSaleRepository
     participant DB as SQLite
-    Caller->>Service: makeCashSale(saleId, shop, device, receiptNumber, cart)
-    Service->>Products: findByShop(shop)
-    Products-->>Service: Product prices and units
-    Service->>Service: Build item snapshots and calculate whole-FCFA totals
-    Service->>Repo: recordSale(sale)
+    Cashier->>Panel: Confirm the payment
+    Panel->>Checkout: Send the sale, with a new ID
+    Checkout->>Checkout: Keep the request in pending-checkout.txt
+    Checkout->>Service: makeSale(id, items, payment)
+    Service->>Service: Read prices, round each line, add the total
+    Service->>Rights: recordSale(sale, request)
+    Rights->>Repo: Same shop, so continue
     Repo->>DB: BEGIN IMMEDIATE
-    Repo->>DB: Look up existing saleId
-    alt Existing sale in same shop
+    Repo->>DB: Is this sale ID already saved?
+    alt Same ID and same details
         Repo->>DB: COMMIT
-        Repo-->>Caller: Stored sale, replayed=true
-        Note over Repo,Caller: Known gap: changed request details are not compared
+        Repo-->>Checkout: The saved sale, replayed = true
     else New sale
-        loop Each sale item
-            Repo->>DB: Read product unit and current stock
-            Repo->>Repo: Check whole pieces and sufficient stock
-            Repo->>DB: INSERT negative sale stock movement
-            Repo->>DB: UPDATE cached stock
+        loop Each product
+            Repo->>DB: Read unit, reference and stock
+            Repo->>DB: INSERT stock movement, UPDATE stock
         end
-        Repo->>DB: INSERT sales header
-        Repo->>DB: INSERT sale_items
-        alt All writes succeed
-            Repo->>DB: COMMIT
-            Repo-->>Caller: Stored sale, replayed=false
-        else Validation or write fails
-            Repo->>DB: ROLLBACK
-            Repo-->>Caller: Error, no partial sale or stock deduction
-        end
+        Repo->>DB: INSERT sale, lines, payment and event
+        Repo->>DB: COMMIT
+        Repo-->>Checkout: The saved sale, replayed = false
+    else Not enough stock, or an error
+        Repo->>DB: ROLLBACK
+        Repo-->>Checkout: Error, nothing is saved
     end
+    Checkout->>Checkout: Delete the file when the answer is certain
+    Panel-->>Cashier: Receipt number, or the reason of the refusal
 ```
 
-The implementation truncates each fractional line subtotal using integer division; an explicit rounding policy remains to be agreed. A changed retry can return the old sale without rejecting changed details. Product lookup/calculation happens before the write transaction. The diagram’s failure branch summarizes errors anywhere inside the transaction; execution stops at the first failure. A receipt **number** is stored, but receipt document generation is not implemented.
+- **Power cut before `COMMIT`:** SQLite removes the unfinished work. The small file is still there, and Cella offers to try
+  again with the **same** ID.
+- **Power cut after `COMMIT`:** the sale is there. The same ID finds it, so it is not counted twice.
+- The same ID with other details is refused.
+- A line is rounded to the nearest franc: 1.5 kg at 333 FCFA is 500 FCFA.
 
 [SVG image](images/06-sale-sequence.svg) · [Editable Mermaid source](sources/06-sale-sequence.mmd) · [Diagram index](README.md)
