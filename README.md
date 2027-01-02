@@ -1,4 +1,4 @@
-# Cella (SJI Innova)
+# Cella
 
 Offline-first inventory and sales software for Cameroonian shops. The desktop
 currently supports owner and cashier sign-in, the family catalog, product entry, stock receipts
