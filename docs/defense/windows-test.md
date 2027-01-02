@@ -17,6 +17,7 @@ one. Write what you **really** saw. A failure you find is a success for the team
 | 10 | Make a backup (owner) | It succeeds, and the file exists | | OK | | |
 | 11 | Turn Wi-Fi off and sell | The sale works | | OK | | |
 | 12 | Make the window small | Nothing important is hidden | | | | |
+| 13 | Open a receipt, click *Imprimer le reçu*, choose *Microsoft Print to PDF* (0.9.8 or later) | The PDF shows the products, the total and the payment | | | | |
 
 | | Patrick | Charles | Willy | Jean Pascal |
 | --- | --- | --- | --- | --- |

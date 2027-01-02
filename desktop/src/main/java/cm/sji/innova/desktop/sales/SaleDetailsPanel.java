@@ -6,20 +6,26 @@ import cm.sji.innova.core.sale.SaleItem;
 import cm.sji.innova.core.sale.SaleState;
 import cm.sji.innova.desktop.catalog.CatalogStyle;
 import cm.sji.innova.desktop.catalog.FeedbackStrip;
+import cm.sji.innova.desktop.receipt.ReceiptPage;
+import cm.sji.innova.desktop.receipt.ReceiptPrinter;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.print.PrinterException;
 import java.text.MessageFormat;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -31,6 +37,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.table.AbstractTableModel;
 
 /**
@@ -42,6 +49,7 @@ import javax.swing.table.AbstractTableModel;
  * cashier's page has no such button. All methods must be called on the Swing event thread.
  */
 final class SaleDetailsPanel extends JPanel {
+    private static final Logger LOG = Logger.getLogger(SaleDetailsPanel.class.getName());
     static final int COLUMN_PRODUCT = 0;
     static final int COLUMN_REFERENCE = 1;
     static final int COLUMN_QUANTITY = 2;
@@ -56,6 +64,7 @@ final class SaleDetailsPanel extends JPanel {
     private final LinesModel model;
     private final JTable lines;
     private final JButton back;
+    private final JButton print;
     private final JLabel title = named(CatalogStyle.label(" ", 28, true), "receiptTitle");
     private final JLabel date = named(CatalogStyle.label(" ", 16, true), "receiptDate");
     private final JLabel payment = named(CatalogStyle.label(" ", 16, true), "receiptPayment");
@@ -71,6 +80,8 @@ final class SaleDetailsPanel extends JPanel {
 
     private List<SaleItem> items = List.of();
     private SaleState shown;
+    private ReceiptPrinter printer = ReceiptPrinter.SYSTEM;
+    private boolean printing;
 
     SaleDetailsPanel(ResourceBundle messages, Runnable onBack) {
         super(new BorderLayout(0, 10));
@@ -85,6 +96,8 @@ final class SaleDetailsPanel extends JPanel {
         lines = named(new JTable(model), "receiptLines");
         back = named(CatalogStyle.arrowButton(t("sales.receipt.back"), false, true), "receiptBack");
         back.addActionListener(event -> onBack.run());
+        print = named(CatalogStyle.button(t("sales.receipt.print"), false), "receiptPrint");
+        print.addActionListener(event -> printReceipt());
         // Escape closes an open question first; otherwise it also goes back, from anywhere on this page.
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "back");
         getActionMap().put("back", new AbstractAction() {
@@ -106,10 +119,12 @@ final class SaleDetailsPanel extends JPanel {
         if (cancelSale != null) throw new IllegalStateException("Already allowed");
         cancelSale = new CancelSalePanel(messages, cancellation, this::quantityText, () -> {
             back.setEnabled(false);
+            print.setEnabled(false);
             answer.setText("");
             onSending.run();
         }, outcome -> {
             back.setEnabled(true);
+            print.setEnabled(!printing);
             switch (outcome) {
                 case SaleCancellation.Outcome.Cancelled done -> answered(done.sale(), FeedbackStrip.Tone.SUCCESS,
                         t(CancelSalePanel.forPayment("sales.cancel.done", done.sale().sale()), money.format(done.sale().sale().totalAmount())));
@@ -128,9 +143,73 @@ final class SaleDetailsPanel extends JPanel {
 
     private void answered(SaleState sale, FeedbackStrip.Tone tone, String text) {
         show(sale);
+        say(tone, text);
+        back.requestFocusInWindow();
+    }
+
+    private void say(FeedbackStrip.Tone tone, String text) {
         answerStrip.setTone(tone);
         answer.setText(text);
-        back.requestFocusInWindow();
+        SwingUtilities.invokeLater(answer::revalidate);
+    }
+
+    void usePrinter(ReceiptPrinter other) { printer = Objects.requireNonNull(other, "other"); }
+
+    /** Prints the saved sale on the page. The sale is never changed, so a printer that fails can lose nothing. */
+    private void printReceipt() {
+        if (printing || shown == null || isBusy()) return;
+        SaleState sale = shown;
+        String detail = paymentDetail.getText().strip();
+        if (detail.equals(t("sales.receipt.payment.unreadable"))) detail = "";
+        answer.setText("");
+        printing = true;            // also while the print window is open: a second click opens nothing
+        print.setEnabled(false);
+        Optional<ReceiptPrinter.Job> job;
+        try {
+            job = printer.ask(ReceiptPage.of(sale, detail), sale.sale().receiptNumber());
+        } catch (PrinterException | RuntimeException failure) {
+            printed(sale, failure);
+            return;
+        }
+        if (job.isEmpty()) {
+            printingEnded();
+            return;
+        }
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                job.get().send();
+                return null;
+            }
+
+            @Override protected void done() {
+                try {
+                    get();
+                    printed(sale, null);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    printed(sale, interrupted);
+                } catch (ExecutionException failure) {
+                    printed(sale, failure.getCause());
+                }
+            }
+        }.execute();
+    }
+
+    private void printed(SaleState sale, Throwable failure) {
+        printingEnded();
+        if (failure != null) LOG.log(Level.WARNING, "Could not print a receipt", failure);
+        if (!shown.sale().id().equals(sale.sale().id())) return;    // another receipt is open now
+        if (failure == null) {
+            say(FeedbackStrip.Tone.SUCCESS, t("sales.receipt.print.done"));
+        } else {
+            say(FeedbackStrip.Tone.WARNING, t(failure instanceof ReceiptPrinter.NoPrinterException
+                    ? "sales.receipt.print.none" : "sales.receipt.print.failed"));
+        }
+    }
+
+    private void printingEnded() {
+        printing = false;
+        print.setEnabled(!isBusy());
     }
 
     /** C2: the cancellation found waiting on the disk, for this sale or another one, or null. */
@@ -197,8 +276,9 @@ final class SaleDetailsPanel extends JPanel {
     boolean hasOpenWork() { return cancelSale != null && cancelSale.hasOpenWork(); }
 
     private JComponent buildHeader() {
-        JPanel backRow = CatalogStyle.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        backRow.add(back);
+        JPanel backRow = CatalogStyle.panel(new BorderLayout());
+        backRow.add(back, BorderLayout.WEST);
+        backRow.add(print, BorderLayout.EAST);
         JLabel subtitle = CatalogStyle.label(t("sales.receipt.subtitle"), 14, false);
         subtitle.setForeground(CatalogStyle.MUTED);
         JPanel titles = CatalogStyle.panel(new BorderLayout(0, 6));

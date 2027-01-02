@@ -18,6 +18,7 @@ import cm.sji.innova.core.sale.SaleItemRequest;
 import cm.sji.innova.core.sale.SaleService;
 import cm.sji.innova.core.stock.StockService;
 import cm.sji.innova.desktop.catalog.CatalogStyle;
+import cm.sji.innova.desktop.receipt.ReceiptPrinter;
 import cm.sji.innova.desktop.shell.Messages;
 import java.awt.Component;
 import java.awt.Container;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -386,6 +388,117 @@ class SaleDetailsTest {
         edt(() -> button(panel, "receiptBack").doClick());
         assertTrue(edt(() -> find(panel, JTextArea.class, "historyMessage").getText()).contains("could not be read"));
         assertFalse(edt(() -> button(panel, "historyOpen").isEnabled()));
+    }
+
+    private SalesHistoryPanel openedReceipt(ReceiptPrinter printer) throws Exception {
+        SalesHistoryPanel panel = history();
+        edt(() -> {
+            find(panel, SaleDetailsPanel.class, null).usePrinter(printer);
+            button(panel, "historyOpen").doClick();
+        });
+        return panel;
+    }
+
+    private static String answer(Component panel) { return find(panel, JTextArea.class, "receiptCancelAnswer").getText(); }
+
+    private static void waitForAnswer(SalesHistoryPanel panel, String words) throws Exception {
+        waitUntil(() -> {
+            try {
+                return edt(() -> answer(panel)).contains(words);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        });
+    }
+
+    @Test
+    void printingSendsTheReceiptOnceAwayFromTheEventThread() throws Exception {
+        sellRiceAndCement("REC-1");
+        AtomicReference<String> name = new AtomicReference<>();
+        AtomicReference<Boolean> onEventThread = new AtomicReference<>();
+        java.util.concurrent.CountDownLatch paper = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        SalesHistoryPanel panel = openedReceipt((receipt, title) -> {
+            asked.incrementAndGet();
+            name.set(title);
+            return Optional.of(() -> {
+                onEventThread.set(SwingUtilities.isEventDispatchThread());
+                try {
+                    paper.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        });
+
+        edt(() -> { button(panel, "receiptPrint").doClick(); button(panel, "receiptPrint").doClick(); });
+        assertFalse(edt(() -> button(panel, "receiptPrint").isEnabled()), "A second click must not print again");
+        paper.countDown();
+        waitForAnswer(panel, "sent to the printer");
+
+        assertEquals("REC-1", name.get());
+        assertEquals(1, asked.get());
+        assertEquals(false, onEventThread.get());
+        assertTrue(edt(() -> button(panel, "receiptPrint").isEnabled()));
+    }
+
+    @Test
+    void aPrinterThatFailsSaysThatTheSaleIsSavedAndCanBeTriedAgain() throws Exception {
+        Sale sale = sellOneBag("REC-1");
+        var before = sales.getSaleState(shop, sale.id());
+        SalesHistoryPanel panel = openedReceipt((receipt, title) -> Optional.of(() -> {
+            throw new java.awt.print.PrinterException("No paper");
+        }));
+
+        edt(() -> button(panel, "receiptPrint").doClick());
+        waitForAnswer(panel, "The sale is still saved");
+
+        assertTrue(edt(() -> button(panel, "receiptPrint").isEnabled()));
+        assertEquals(before, sales.getSaleState(shop, sale.id()));
+
+        edt(() -> {
+            find(panel, SaleDetailsPanel.class, null).usePrinter((receipt, title) -> {
+                throw new java.awt.print.PrinterException("No printer");
+            });
+            button(panel, "receiptPrint").doClick();
+        });
+        assertTrue(edt(() -> answer(panel)).contains("could not be printed"));
+        assertTrue(edt(() -> button(panel, "receiptPrint").isEnabled()));
+    }
+
+    @Test
+    void closingThePrintWindowSaysNothingAndAnOldAnswerStaysOffAnotherReceipt() throws Exception {
+        sellOneBag("REC-1");
+        sellOneBag("REC-2");
+        SalesHistoryPanel panel = openedReceipt((receipt, title) -> Optional.empty());
+        edt(() -> button(panel, "receiptPrint").doClick());
+        assertEquals("", edt(() -> answer(panel)));
+        assertTrue(edt(() -> button(panel, "receiptPrint").isEnabled()));
+
+        java.util.concurrent.CountDownLatch paper = new java.util.concurrent.CountDownLatch(1);
+        edt(() -> {
+            find(panel, SaleDetailsPanel.class, null).usePrinter((receipt, title) -> Optional.of(() -> {
+                try {
+                    paper.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            String open = text(panel, "receiptTitle");
+            button(panel, "receiptPrint").doClick();
+            button(panel, "receiptBack").doClick();
+            select(panel, open.endsWith("REC-1") ? "REC-2" : "REC-1");
+            button(panel, "historyOpen").doClick();
+        });
+        paper.countDown();
+        waitUntil(() -> {
+            try {
+                return edt(() -> button(panel, "receiptPrint").isEnabled());
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        });
+        assertEquals("", edt(() -> answer(panel)));
     }
 
     @Test

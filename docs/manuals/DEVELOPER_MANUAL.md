@@ -607,7 +607,7 @@ Two Cella windows can open the same shop, but a backup asks you to close the oth
 
 This list was checked in the code on 30 December 2026. Read it again the day before the defense.
 
-- The receipt cannot be printed. Its text exists in the code, but no button uses it.
+- The printed receipt does not show the name of the shop, because Cella does not store it yet.
 - The sales file for Excel exists in the code, but it has no button yet.
 - Cella manages one shop: no transfer to another shop, and no online synchronization.
 - The Mobile Money reference is kept, but it is not checked with the operator.

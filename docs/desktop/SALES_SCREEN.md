@@ -155,7 +155,9 @@ Mobile Money or on credit (C3, above).
   A competing active checkout is blocked; a different pending request cannot be overwritten.
   This is local-filesystem coordination, not multi-device/cloud synchronization.
 - Stock in the screen is guidance. The database makes the final decision when the sale is saved.
-- No receipt printing, partial return, discount, tax or sync yet. [Sign-in](SIGN_IN.md) names the seller.
+- A receipt is printed from the history, with `ReceiptPrinter` and `ReceiptPage`. It has no shop name yet, and an open
+  drawer or automatic cut is not supported. A printer that fails never changes the sale.
+- No partial return, discount, tax or sync yet. [Sign-in](SIGN_IN.md) names the seller.
 
 ## Code map
 

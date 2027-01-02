@@ -7,8 +7,8 @@ Do them in this order. Change `[ ]` to `[x]` when one is merged or done. Details
 - [ ] **Today:** give Jean Pascal access to the GitHub project
 - [ ] **Today:** write the defense date in [README.md](README.md)
 - [x] **P2** Windows installer: see [how to get it](../desktop/INSTALLER.md). Still to do by hand: try it on two laptops
-- [ ] **P1** Receipt layout *(wait for Jean Pascal's J1)*
-- [ ] **P3** Print button and shop name *(C1 is merged; wait for Willy's W1)*
+- [x] **P1** Receipt layout
+- [ ] **P3** Print button: done. The shop name is not done
 - [ ] **P4** Freeze, final test and rehearsals, with everyone
 
 Updated 26 December 2026. Read [the team plan](README.md) first.
