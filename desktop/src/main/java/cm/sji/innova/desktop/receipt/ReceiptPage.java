@@ -64,7 +64,8 @@ public final class ReceiptPage implements Printable {
         Font font = new Font(Font.MONOSPACED, Font.PLAIN, 1).deriveFont(LARGEST_FONT);
         double width = font.getStringBounds("0".repeat(COLUMNS), exact).getWidth();
         if (width > format.getImageableWidth()) {
-            font = font.deriveFont((float) (LARGEST_FONT * format.getImageableWidth() / width));
+            // A little smaller than the exact fit: a printer or a screen can round each letter up.
+            font = font.deriveFont((float) (LARGEST_FONT * 0.98 * format.getImageableWidth() / width));
         }
         LineMetrics metrics = font.getLineMetrics("Ég", exact);
         int perPage = Math.max(1, (int) (format.getImageableHeight() / metrics.getHeight()));
@@ -80,7 +81,9 @@ public final class ReceiptPage implements Printable {
             float x = (float) format.getImageableX();
             float y = (float) format.getImageableY() + metrics.getAscent();
             for (String line : lines.subList(first, Math.min(first + perPage, lines.size()))) {
-                ink.drawString(line, x, y);
+                // Each letter stays where it was measured. Windows rounds the widths of drawString, and 42 rounded
+                // letters are wider than a till roll.
+                ink.drawGlyphVector(font.createGlyphVector(exact, line), x, y);
                 y += metrics.getHeight();
             }
         } finally {
