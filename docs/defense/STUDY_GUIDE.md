@@ -84,8 +84,8 @@ works without internet and survives power cuts. *(Add one true example from a sh
 
 **★ What is finished and what is not?**
 Finished: products, stock, sales in cash, by Mobile Money and on credit, cancelling, history, customers and repayments,
-suppliers and purchases, dashboard, logins, backup and restore, the copy to MySQL, the installer. Not finished: printing a
-receipt and the button to export to Excel. Not started: transfers between shops, the online part, a phone page, WhatsApp.
+suppliers and purchases, dashboard, logins, backup and restore, the copy to MySQL, printing a receipt, the
+installer. Not finished: the button to export to Excel and the shop's name on the receipt. Not started: transfers between shops, the online part, a phone page, WhatsApp.
 
 **★ Did AI write your code?**
 Be honest. "We used AI coding agents for much of the code. We chose the problem, the rules and the priorities, divided
@@ -117,7 +117,7 @@ five wrong tries mean waiting. It does **not** protect the file from someone who
 need a Windows password and disk encryption.
 
 **How do you know it works?**
-657 automatic tests at this version. On Windows, 2 are skipped because they need a MySQL server. Each change is built on Windows and
+664 automatic tests at this version. On Windows, 2 are skipped because they need a MySQL server. Each change is built on Windows and
 Linux. *(Say what you tested by hand on Windows, and only that.)*
 
 **What is a migration?**

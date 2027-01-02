@@ -24,6 +24,11 @@ public final class ReceiptText {
      * All sale details come from the saved Sale snapshot, never from the product catalogue.
      */
     public static List<String> lines(SaleState state, String shopName, int width) {
+        return lines(state, shopName, List.of(), width);
+    }
+
+    /** The same receipt, with lines under the total that say how the sale was paid. */
+    static List<String> lines(SaleState state, String shopName, List<String> payment, int width) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(shopName, "shopName");
         if (width < 1) throw new IllegalArgumentException("Receipt width must be positive");
@@ -44,6 +49,7 @@ public final class ReceiptText {
 
         result.add("-".repeat(width));
         addBothEnds(result, "TOTAL", money(state.sale().totalAmount()) + " FCFA", width);
+        for (String line : payment) addWrapped(result, line, width);
         addCentered(result, "Merci", width);
         return List.copyOf(result);
     }

@@ -61,4 +61,4 @@ Keep a recorded video ready. If something fails, play it and continue.
   synchronization."
 - **AI:** "We used AI coding agents for part of the code, and the Git history shows it. We can explain how it works."
   Then open a file. Each person must be able to do this for their part.
-- **Not built:** stock transfers between shops, the online part, printing a receipt, debts to suppliers.
+- **Not built:** stock transfers between shops, the online part, the export to Excel, debts to suppliers.

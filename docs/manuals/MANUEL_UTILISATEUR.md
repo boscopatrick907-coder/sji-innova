@@ -133,6 +133,8 @@ Pour retrouver une ancienne vente, ouvrir *Ventes*, puis *Historique des ventes*
 
 Cliquer sur *Ouvrir le reçu* pour revoir les articles et les prix enregistrés au moment de l'achat.
 
+Pour donner un reçu au client, cliquer sur *Imprimer le reçu*, puis choisir l'imprimante. Sans imprimante, choisir *Microsoft Print to PDF* pour enregistrer le reçu dans un fichier. Si l'impression échoue, la vente reste enregistrée : il suffit de réessayer.
+
 Seul le propriétaire peut annuler une vente. Il doit choisir la vente concernée et indiquer un motif. Les produits sont ensuite remis dans le stock.
 
 ![Annuler une vente](images/annuler.png)
@@ -233,7 +235,7 @@ Pendant les essais sur Windows, il faut noter les problèmes réellement rencont
 
 Dans cette version, certaines fonctions ne sont pas encore disponibles :
 
-- Imprimer un reçu directement depuis l'application.
+- Écrire le nom de la boutique sur le reçu imprimé.
 - Transférer du stock entre deux boutiques.
 - Consulter et gérer la boutique depuis un téléphone.
 
